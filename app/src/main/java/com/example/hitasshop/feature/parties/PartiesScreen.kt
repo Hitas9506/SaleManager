@@ -40,6 +40,7 @@ import com.example.hitasshop.ui.theme.TabularNumberStyle
 @Composable
 fun PartiesScreen(
     onSelectParty: (PartyType, String) -> Unit,
+    onBack: () -> Unit = {},
     viewModel: PartiesViewModel = hiltViewModel(),
 ) {
     var tab by remember { mutableIntStateOf(0) }

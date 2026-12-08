@@ -20,17 +20,26 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.offset
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.core.spring
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextOverflow
+import com.example.hitasshop.ui.theme.GlassTint
+import com.example.hitasshop.ui.theme.GlassTokens
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -214,9 +223,24 @@ data class NavTab(
 )
 
 val HitasBottomTabs = listOf(
-    NavTab("dashboard", "Trang chủ", Icons.Default.Home),
-    NavTab("sale", "Bán hàng", Icons.Default.ShoppingCart),
-    NavTab("catalog", "Kho", Icons.Default.List),
+    NavTab("dashboard", "Tổng quan", Icons.Default.Home),
+    NavTab("sale", "Bán", Icons.Default.ShoppingCart),
+    NavTab("catalog", "Kho", Icons.AutoMirrored.Filled.List),
+)
+
+private data class AddTileItem(
+    val route: String,
+    val label: String,
+    val icon: ImageVector,
+    val iconBg: Color,
+)
+
+private val AddSheetItems = listOf(
+    AddTileItem("purchase", "Nhập hàng", Icons.Default.ShoppingCart, HitasColors.PositiveTint),
+    AddTileItem("customer/new", "Khách hàng", Icons.Default.Person, HitasColors.InfoTint),
+    AddTileItem("supplier/new", "Nhà cung cấp", Icons.Default.Person, HitasColors.WarningTint),
+    AddTileItem("import/prices", "Nạp bảng giá", Icons.AutoMirrored.Filled.List, HitasColors.PinkTint),
+    AddTileItem("import/stock", "Nạp tồn kho", Icons.AutoMirrored.Filled.List, HitasColors.PurpleTint),
 )
 
 @Composable
@@ -225,147 +249,296 @@ fun FloatingPillNavBar(
     onSelectRoute: (String) -> Unit,
     onAssistantClick: () -> Unit,
     onCameraClick: () -> Unit = {},
+    expanded: Boolean = false,
+    onExpandedChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    var expanded by remember { mutableStateOf(false) }
-    Box(
+    val context = LocalContext.current
+    val reducedMotion = remember(context) { isReducedMotionEnabled(context) }
+
+    Column(
         modifier = modifier
             .fillMaxWidth()
-            .height(92.dp)
             .navigationBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        contentAlignment = Alignment.Center,
+            .padding(start = 16.dp, end = 16.dp, bottom = 26.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(68.dp)
-                .shadow(
-                    elevation = 16.dp,
-                    shape = CircleShape,
-                    ambientColor = HitasColors.Ink.copy(alpha = 0.14f),
-                    spotColor = HitasColors.Ink.copy(alpha = 0.14f),
-                ),
-            shape = CircleShape,
-            color = HitasColors.Glass,
-            border = BorderStroke(0.5.dp, HitasColors.GlassBorder),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                HitasBottomTabs.take(2).forEach { tab ->
-                    NavTabItem(
-                        tab = tab,
-                        selected = currentRoute == tab.route,
-                        onClick = { onSelectRoute(tab.route) },
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-                Spacer(Modifier.weight(1f))
-                NavTabItem(
-                    tab = HitasBottomTabs[2],
-                    selected = currentRoute == HitasBottomTabs[2].route,
-                    onClick = { onSelectRoute(HitasBottomTabs[2].route) },
-                    modifier = Modifier.weight(1f),
+        if (reducedMotion) {
+            if (expanded) {
+                AddSheetGrid(
+                    onItemClick = { route ->
+                        onExpandedChange(false)
+                        onSelectRoute(route)
+                    },
                 )
-                Box(
-                    modifier = Modifier.weight(1f).height(52.dp).clip(RoundedCornerShape(16.dp)).clickable { expanded = !expanded },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Add,
-                        contentDescription = "Mở tính năng khác",
-                        tint = HitasColors.Ink,
-                        modifier = Modifier.size(28.dp).rotate(if (expanded) 45f else 0f),
+                Spacer(Modifier.height(10.dp))
+            }
+        } else {
+            AnimatedVisibility(
+                visible = expanded,
+                enter = slideInVertically(
+                    animationSpec = spring(dampingRatio = 0.85f, stiffness = 420f),
+                    initialOffsetY = { it / 3 },
+                ) + fadeIn(animationSpec = spring(stiffness = 420f)),
+                exit = slideOutVertically(
+                    animationSpec = spring(dampingRatio = 0.9f, stiffness = 500f),
+                    targetOffsetY = { it / 3 },
+                ) + fadeOut(animationSpec = spring(stiffness = 500f)),
+            ) {
+                Column {
+                    AddSheetGrid(
+                        onItemClick = { route ->
+                            onExpandedChange(false)
+                            onSelectRoute(route)
+                        },
                     )
+                    Spacer(Modifier.height(10.dp))
                 }
             }
         }
 
         Box(
-            modifier = Modifier
-                .size(72.dp)
-                .shadow(
-                    elevation = 8.dp,
-                    shape = CircleShape,
-                    ambientColor = HitasColors.Accent.copy(alpha = 0.3f),
-                    spotColor = HitasColors.Accent.copy(alpha = 0.1f),
-                )
-                .drawBehind {
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                HitasColors.Accent.copy(alpha = 0.34f),
-                                Color.Transparent,
-                            ),
-                        ),
-                        radius = 36.dp.toPx(),
-                    )
-                },
+            modifier = Modifier.fillMaxWidth(),
             contentAlignment = Alignment.Center,
         ) {
-            Box(
+            GlassSurface(
+                shape = RoundedCornerShape(GlassTokens.TabBarCorner),
+                tint = GlassTint.Neutral,
                 modifier = Modifier
-                    .size(56.dp)
-                    .clip(CircleShape)
-                    .background(HitasColors.Accent)
-                    .clickable(onClick = onCameraClick),
-                contentAlignment = Alignment.Center,
+                    .fillMaxWidth()
+                    .height(GlassTokens.TabBarHeight),
             ) {
-                Icon(
-                    imageVector = CameraGlyph,
-                    contentDescription = "Mở camera phân tích",
-                    tint = HitasColors.OnAccent,
-                    modifier = Modifier.size(26.dp),
-                )
-            }
-        }
-        if (expanded) {
-            Popup(
-                alignment = Alignment.BottomEnd,
-                offset = IntOffset(-48, -292),
-                onDismissRequest = { expanded = false },
-                properties = PopupProperties(focusable = true),
-            ) {
-                Column(
-                    modifier = Modifier.width(48.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(GlassTokens.TabBarHeight)
+                        .padding(GlassTokens.TabBarPadding),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    ExpandedNavItem("Công nợ", Icons.Default.Person, onClick = { expanded = false; onSelectRoute("parties") })
-                    ExpandedNavItem("Nhập giá Excel", Icons.Default.List, onClick = { expanded = false; onSelectRoute("import/prices") })
-                    ExpandedNavItem("Nhập hàng", Icons.Default.ShoppingCart, onClick = { expanded = false; onSelectRoute("purchase") })
-                    ExpandedNavItem("Chatbot", Icons.Default.Person, onAssistantClick)
+                    HitasBottomTabs.take(2).forEach { tab ->
+                        NavTabItem(
+                            tab = tab,
+                            selected = currentRoute == tab.route,
+                            onClick = {
+                                if (expanded) onExpandedChange(false)
+                                onSelectRoute(tab.route)
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    Spacer(Modifier.weight(1f))
+                    NavTabItem(
+                        tab = HitasBottomTabs[2],
+                        selected = currentRoute == HitasBottomTabs[2].route,
+                        onClick = {
+                            if (expanded) onExpandedChange(false)
+                            onSelectRoute(HitasBottomTabs[2].route)
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                    AddTabButton(
+                        expanded = expanded,
+                        reducedMotion = reducedMotion,
+                        onClick = { onExpandedChange(!expanded) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+
+            GlassSurface(
+                shape = CircleShape,
+                tint = GlassTint.Red,
+                modifier = Modifier
+                    .size(GlassTokens.CenterScanSize)
+                    .minimumInteractiveComponentSize()
+                    .clip(CircleShape)
+                    .clickable(onClick = {
+                        if (expanded) onExpandedChange(false)
+                        onCameraClick()
+                    }),
+            ) {
+                Box(
+                    modifier = Modifier.size(GlassTokens.CenterScanSize),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = CameraGlyph,
+                        contentDescription = "Quét mã",
+                        tint = Color.White,
+                        modifier = Modifier.size(24.dp),
+                    )
                 }
             }
         }
-
     }
 }
 
 @Composable
-private fun NavTabItem(tab: NavTab, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val color = if (selected) HitasColors.Ink else HitasColors.IconInactive
-    Box(modifier = modifier.height(52.dp).clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
-        if (selected) Box(Modifier.size(42.dp).background(HitasColors.GlassStrong, CircleShape).border(1.dp, HitasColors.GlassBorder, CircleShape))
-        Icon(imageVector = tab.icon, contentDescription = tab.label, tint = color, modifier = Modifier.size(24.dp).rotate(if (tab.route == "more" && selected) 45f else 0f))
-    }
-}
-
-@Composable
-private fun ExpandedNavItem(label: String, icon: ImageVector, onClick: () -> Unit) {
-    Box(
+private fun AddSheetGrid(
+    onItemClick: (String) -> Unit,
+) {
+    GlassSurface(
+        shape = RoundedCornerShape(GlassTokens.AddSheetCorner),
+        tint = GlassTint.Neutral,
         modifier = Modifier
-            .size(48.dp)
-            .clip(CircleShape)
-            .background(HitasColors.GlassStrong)
-            .border(1.dp, HitasColors.GlassBorder, CircleShape)
-            .shadow(10.dp, CircleShape)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
+            .fillMaxWidth()
+            .testTag("add_sheet"),
     ) {
-        Icon(icon, contentDescription = label, tint = HitasColors.Ink)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(GlassTokens.AddSheetPadding),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            val rows = AddSheetItems.chunked(3)
+            rows.forEach { rowItems ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    rowItems.forEach { item ->
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(GlassTokens.AddTileHeight)
+                                .minimumInteractiveComponentSize()
+                                .clip(RoundedCornerShape(GlassTokens.AddTileCorner))
+                                .background(Color.White.copy(alpha = 0.40f))
+                                .clickable { onItemClick(item.route) }
+                                .padding(horizontal = 6.dp, vertical = 10.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(GlassTokens.AddTileIconSize)
+                                    .clip(RoundedCornerShape(GlassTokens.AddTileIconCorner))
+                                    .background(item.iconBg),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = item.icon,
+                                    contentDescription = null,
+                                    tint = HitasColors.Ink,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                            Text(
+                                text = item.label,
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = HitasColors.Ink,
+                                ),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
+                    }
+                    repeat(3 - rowItems.size) {
+                        Spacer(Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NavTabItem(
+    tab: NavTab,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val contentColor = if (selected) HitasColors.Accent else HitasColors.Ink
+    val pillShape = RoundedCornerShape(GlassTokens.TabItemCorner)
+    Column(
+        modifier = modifier
+            .height(56.dp)
+            .minimumInteractiveComponentSize()
+            .clip(pillShape)
+            .then(
+                if (selected) Modifier.background(Color.White.copy(alpha = 0.55f), pillShape) else Modifier,
+            )
+            .semantics {
+                role = Role.Tab
+                this.selected = selected
+            }
+            .clickable(onClick = onClick)
+            .padding(horizontal = 4.dp, vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(
+            imageVector = tab.icon,
+            contentDescription = tab.label,
+            tint = contentColor,
+            modifier = Modifier.size(20.dp),
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = tab.label,
+            style = MaterialTheme.typography.bodySmall.copy(
+                fontSize = 10.5.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                color = contentColor,
+            ),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun AddTabButton(
+    expanded: Boolean,
+    reducedMotion: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val rotation by animateFloatAsState(
+        targetValue = if (expanded) 45f else 0f,
+        animationSpec = spring(dampingRatio = 0.8f, stiffness = 420f),
+        label = "add_rotation",
+    )
+    val effectiveRotation = if (reducedMotion) (if (expanded) 45f else 0f) else rotation
+    val contentColor = if (expanded) HitasColors.Accent else HitasColors.Ink
+    val pillShape = RoundedCornerShape(GlassTokens.TabItemCorner)
+    Column(
+        modifier = modifier
+            .height(56.dp)
+            .minimumInteractiveComponentSize()
+            .testTag("nav_add_button")
+            .clip(pillShape)
+            .then(
+                if (expanded) Modifier.background(Color.White.copy(alpha = 0.55f), pillShape) else Modifier,
+            )
+            .semantics {
+                stateDescription = if (expanded) "Đang mở" else "Đang đóng"
+            }
+            .clickable(onClick = onClick)
+            .padding(horizontal = 4.dp, vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(
+            imageVector = Icons.Default.Add,
+            contentDescription = if (expanded) "Đóng bảng Thêm" else "Mở bảng Thêm",
+            tint = contentColor,
+            modifier = Modifier.size(20.dp).rotate(effectiveRotation),
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = "Thêm",
+            style = MaterialTheme.typography.bodySmall.copy(
+                fontSize = 10.5.sp,
+                fontWeight = if (expanded) FontWeight.SemiBold else FontWeight.Medium,
+                color = contentColor,
+            ),
+            maxLines = 1,
+        )
     }
 }
 

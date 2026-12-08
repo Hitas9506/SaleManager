@@ -1,24 +1,19 @@
 package com.example.hitasshop.feature
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.Icon
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.foundation.layout.padding
-import androidx.compose.ui.unit.dp
+import com.example.hitasshop.ui.components.ProvideGlassEnvironment
+import dev.chrisbanes.haze.HazeState
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -81,10 +76,16 @@ fun StoreNavigation(onSignOut: () -> Unit = {}, seedViewModel: StoreSeedViewMode
     val backStack by navController.currentBackStackEntryAsState()
     val route = backStack?.destination?.route
     val topRoutes = remember { HitasBottomTabs.map { it.route }.toSet() }
-    var showAssistantDialog by remember { mutableStateOf(false) }
+    var addSheetOpen by rememberSaveable { mutableStateOf(false) }
+    val hazeState = remember { HazeState() }
     LaunchedEffect(Unit) { seedViewModel.seed() }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    BackHandler(enabled = addSheetOpen) {
+        addSheetOpen = false
+    }
+
+    ProvideGlassEnvironment(hazeState = hazeState) {
+        Box(modifier = Modifier.fillMaxSize()) {
         NavHost(
             navController = navController,
             startDestination = "dashboard",
@@ -125,6 +126,7 @@ fun StoreNavigation(onSignOut: () -> Unit = {}, seedViewModel: StoreSeedViewMode
             composable("parties") {
                 PartiesScreen(
                     onSelectParty = { type, id -> navController.navigate("party/${type.name}/$id") },
+                    onBack = { navController.popBackStack() },
                 )
             }
             composable(
@@ -179,17 +181,27 @@ fun StoreNavigation(onSignOut: () -> Unit = {}, seedViewModel: StoreSeedViewMode
             FloatingPillNavBar(
                 currentRoute = route,
                 onSelectRoute = { target ->
+                    addSheetOpen = false
                     navController.navigate(target) {
                         popUpTo("dashboard") { saveState = true }
                         launchSingleTop = true
                         restoreState = true
                     }
                 },
-                onAssistantClick = { navController.navigate("assistant") },
-                onCameraClick = { navController.navigate("assistant") },
+                onAssistantClick = {
+                    addSheetOpen = false
+                    navController.navigate("assistant")
+                },
+                onCameraClick = {
+                    addSheetOpen = false
+                    navController.navigate("assistant")
+                },
+                expanded = addSheetOpen,
+                onExpandedChange = { addSheetOpen = it },
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
         }
+    }
     }
 
 }
