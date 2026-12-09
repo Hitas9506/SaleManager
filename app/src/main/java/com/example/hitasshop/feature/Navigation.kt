@@ -11,7 +11,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import com.example.hitasshop.ui.components.ProvideGlassEnvironment
 import dev.chrisbanes.haze.HazeState
 import androidx.navigation.NavType
@@ -25,6 +28,7 @@ import com.example.hitasshop.feature.catalog.ProductListScreen
 import com.example.hitasshop.feature.dashboard.DashboardScreen
 import com.example.hitasshop.feature.importer.PriceImportScreen
 import com.example.hitasshop.feature.importer.StockImportScreen
+import com.example.hitasshop.feature.assistant.AssistantFab
 import com.example.hitasshop.feature.assistant.AssistantScreen
 import com.example.hitasshop.feature.invoice.InvoiceScreen
 import com.example.hitasshop.feature.parties.CustomerEditScreen
@@ -109,6 +113,7 @@ fun StoreNavigation(onSignOut: () -> Unit = {}, seedViewModel: StoreSeedViewMode
             composable("sale") {
                 SaleScreen(
                     onAddCustomer = { navController.navigate("customer/new") },
+                    onAddProduct = { navController.navigate("product/new") },
                     onSaved = { number -> navController.navigate("invoice/$number") },
                 )
             }
@@ -180,6 +185,20 @@ fun StoreNavigation(onSignOut: () -> Unit = {}, seedViewModel: StoreSeedViewMode
 
 
         if (route in topRoutes) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .navigationBarsPadding()
+                    .padding(end = 16.dp, bottom = 110.dp),
+            ) {
+                AssistantFab(
+                    visible = route != "sale",
+                    onClick = {
+                        addSheetOpen = false
+                        navController.navigate("assistant")
+                    },
+                )
+            }
             FloatingPillNavBar(
                 currentRoute = route,
                 onSelectRoute = { target ->

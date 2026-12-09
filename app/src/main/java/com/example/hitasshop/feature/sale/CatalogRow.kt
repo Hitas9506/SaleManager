@@ -1,0 +1,195 @@
+package com.example.hitasshop.feature.sale
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import com.example.hitasshop.ui.components.FilterChip
+import com.example.hitasshop.ui.components.HitasCard
+import com.example.hitasshop.ui.theme.HitasColors
+import com.example.hitasshop.ui.theme.TabularNumberStyle
+
+@Composable
+fun CatalogRow(
+    item: CatalogItemUi,
+    onTap: () -> Unit,
+    onStep: (Int) -> Unit,
+    onQtyText: (String) -> Unit,
+    onUnit: (String) -> Unit,
+) {
+    val id = item.product.id
+    var showQtyDialog by remember { mutableStateOf(false) }
+    var qtyDraft by remember(item.cartCount) { mutableStateOf(item.cartCount ?: "") }
+
+    HitasCard(
+        onClick = onTap,
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+        modifier = Modifier.testTag("row_$id"),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                Text(
+                    text = item.product.name,
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                Spacer(Modifier.height(2.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = if (item.outOfStock) "Hết hàng" else "Còn ${item.stockText}",
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            color = if (item.outOfStock) HitasColors.Accent else HitasColors.InkMuted,
+                            fontWeight = if (item.outOfStock) FontWeight.SemiBold else FontWeight.Normal,
+                        ),
+                    )
+                    Text(
+                        text = item.priceText,
+                        style = TabularNumberStyle.copy(
+                            color = HitasColors.Ink,
+                            fontWeight = FontWeight.Medium,
+                        ),
+                    )
+                }
+            }
+
+            if (item.cartCount == null) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .minimumInteractiveComponentSize()
+                        .testTag("plus_$id")
+                        .clip(CircleShape)
+                        .background(HitasColors.AccentTint)
+                        .clickable(onClick = onTap),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "+",
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            color = HitasColors.Accent,
+                            fontWeight = FontWeight.Bold,
+                        ),
+                    )
+                }
+            } else {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    SmallStepButton("−", Modifier.testTag("minus_$id")) { onStep(-1) }
+                    Text(
+                        text = item.cartCount,
+                        style = TabularNumberStyle.copy(fontWeight = FontWeight.Bold),
+                        modifier = Modifier
+                            .testTag("qty_$id")
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable {
+                                qtyDraft = item.cartCount
+                                showQtyDialog = true
+                            }
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                    )
+                    SmallStepButton("+", Modifier.testTag("plus_$id")) { onStep(+1) }
+                }
+            }
+        }
+
+        if (item.cartLineIndex != null && item.units.size > 1) {
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                item.units.forEach { u ->
+                    FilterChip(
+                        text = u.name,
+                        selected = u.id == item.cartUnitId,
+                        onClick = { onUnit(u.id) },
+                        isGlass = false,
+                    )
+                }
+            }
+        }
+    }
+
+    if (showQtyDialog) {
+        AlertDialog(
+            onDismissRequest = { showQtyDialog = false },
+            containerColor = HitasColors.Background,
+            title = { Text("Số lượng (${item.cartUnitName.orEmpty()})") },
+            text = {
+                OutlinedTextField(
+                    value = qtyDraft,
+                    onValueChange = { qtyDraft = it },
+                    label = { Text("Số lượng (vd: 1,5)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    shape = RoundedCornerShape(12.dp),
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    onQtyText(qtyDraft)
+                    showQtyDialog = false
+                }) { Text("Xong", color = HitasColors.Accent) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showQtyDialog = false }) { Text("Hủy") }
+            },
+        )
+    }
+}
+
+@Composable
+private fun SmallStepButton(
+    symbol: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = modifier
+            .size(40.dp)
+            .minimumInteractiveComponentSize()
+            .clip(RoundedCornerShape(10.dp))
+            .background(HitasColors.SurfaceMuted)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(symbol, style = MaterialTheme.typography.titleMedium)
+    }
+}

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sale_search_hint">Tìm hàng theo tên hoặc mã</string>
+    <string name="sale_cart_bar">%1$d dòng · %2$s</string>
+    <string name="sale_open_cart">Xem giỏ</string>
+    <string name="sale_submit">Bán · %1$s</string>
+    <string name="sale_saved">Đã lưu hóa đơn %1$s</string>
+    <string name="sale_credit_toggle">Ghi nợ</string>
+    <string name="err_insufficient">Chỉ còn %1$s. Giảm số lượng.</string>
+    <string name="err_no_price">%1$s chưa có giá cho mức này. Sửa giá hoặc đổi mức giá.</string>
+    <string name="err_debt_no_customer">Chọn khách để ghi nợ.</string>
+    <string name="err_paid_over">Tiền thu vượt tổng. Nhập lại số tiền.</string>
+    <string name="err_invalid_price">Giá không hợp lệ. Nhập số từ 0 trở lên.</string>
+    <string name="warn_below_cost">Giá thấp hơn giá vốn. Vẫn bán được.</string>
+    <string name="customer_add">Thêm khách \"%1$s\"</string>
+    <string name="customer_none">Khách vãng lai</string>
+    <string name="stock_empty">Chưa có hàng. Thêm hàng đầu tiên.</string>
+    <string name="search_empty">Không thấy \"%1$s\". Thêm hàng này?</string>
+    <string name="debts_empty_customers">Chưa có khách. Thêm khách đầu tiên.</string>
+    <string name="pay_all">Hết nợ</string>
+    <string name="pay_half">Một nửa</string>
+    <string name="pay_collect">Thu %1$s</string>
+    <string name="pay_pay">Trả %1$s</string>
+    <string name="price_missing">Chưa có giá</string>
+</resources>
