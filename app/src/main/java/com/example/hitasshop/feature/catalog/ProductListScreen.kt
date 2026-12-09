@@ -22,14 +22,15 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -41,15 +42,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.hitasshop.domain.VndFormat
+import com.example.hitasshop.ui.components.FilterChip
+import com.example.hitasshop.ui.components.GlassCircleButton
 import com.example.hitasshop.ui.components.HitasCard
+import com.example.hitasshop.ui.components.LocalHazeState
+import com.example.hitasshop.ui.components.SearchField
 import com.example.hitasshop.ui.theme.HitasColors
 import com.example.hitasshop.ui.theme.TabularNumberStyle
+import dev.chrisbanes.haze.hazeSource
 
 @Composable
 fun ProductListScreen(
@@ -75,82 +80,25 @@ fun ProductListScreen(
         }
     }
 
-    Column(
+    val hazeState = LocalHazeState.current
+    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
+    Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(HitasColors.Background)
-            .statusBarsPadding(),
+            .background(HitasColors.Background),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("Kho hàng", style = MaterialTheme.typography.headlineMedium)
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .background(HitasColors.Ink)
-                    .clickable(onClick = onAdd),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(Icons.Default.Add, contentDescription = "Thêm hàng", tint = Color.White)
-            }
-        }
-
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
-            placeholder = { Text("Tìm tên hàng, mã...", color = HitasColors.InkMuted) },
-            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = HitasColors.InkMuted) },
-            singleLine = true,
-            shape = RoundedCornerShape(14.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                unfocusedBorderColor = HitasColors.Border,
-                focusedBorderColor = HitasColors.Ink,
-            ),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp),
-        )
-
-        Spacer(Modifier.height(10.dp))
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            categories.forEach { cat ->
-                val active = cat == selectedCategory
-                Surface(
-                    onClick = { selectedCategory = cat },
-                    shape = CircleShape,
-                    color = if (active) HitasColors.Ink else HitasColors.Background,
-                    border = if (active) null else BorderStroke(1.dp, HitasColors.Border),
-                ) {
-                    Text(
-                        text = cat,
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            fontWeight = FontWeight.Medium,
-                            color = if (active) Color.White else HitasColors.Ink,
-                        ),
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                    )
-                }
-            }
-        }
-
-        Spacer(Modifier.height(10.dp))
-
         LazyColumn(
-            modifier = Modifier.weight(1f),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 112.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .then(if (hazeState != null) Modifier.hazeSource(hazeState) else Modifier),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = statusTop + 178.dp,
+                bottom = navBottom + 120.dp,
+            ),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             items(filtered, key = { it.product.id }) { row ->
@@ -206,22 +154,37 @@ fun ProductListScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            if (isAlert) {
-                                Icon(
-                                    Icons.Default.Warning,
-                                    contentDescription = "Cảnh báo tồn",
-                                    tint = HitasColors.Accent,
-                                    modifier = Modifier.size(14.dp),
-                                )
+                        if (isAlert) {
+                            Surface(
+                                shape = CircleShape,
+                                color = HitasColors.AccentTint,
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Icon(
+                                        Icons.Default.Warning,
+                                        contentDescription = "Cảnh báo tồn",
+                                        tint = HitasColors.OnAccentTint,
+                                        modifier = Modifier.size(13.dp),
+                                    )
+                                    Text(
+                                        text = if (row.negativeStock) "Còn ${row.stockText}" else "Hết hàng",
+                                        style = MaterialTheme.typography.bodySmall.copy(
+                                            color = HitasColors.OnAccentTint,
+                                            fontWeight = FontWeight.Medium,
+                                        ),
+                                    )
+                                }
                             }
+                        } else {
                             Text(
-                                text = "Còn ${row.stockText}" + if (row.negativeStock) " — cần kiểm tra" else "",
+                                text = "Còn ${row.stockText}",
                                 style = MaterialTheme.typography.bodySmall.copy(
-                                    color = if (isAlert) HitasColors.Accent else HitasColors.InkMuted,
+                                    color = HitasColors.Positive,
+                                    fontWeight = FontWeight.Medium,
                                 ),
                             )
                         }
@@ -230,6 +193,54 @@ fun ProductListScreen(
                             style = MaterialTheme.typography.bodySmall,
                         )
                     }
+                }
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .statusBarsPadding(),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Kho hàng", style = MaterialTheme.typography.headlineMedium)
+                GlassCircleButton(
+                    onClick = onAdd,
+                    icon = Icons.Default.Add,
+                    contentDescription = "Thêm hàng",
+                )
+            }
+
+            SearchField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = "Tìm tên hàng, mã...",
+                isGlass = true,
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
+
+            Spacer(Modifier.height(10.dp))
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                categories.forEach { cat ->
+                    FilterChip(
+                        text = cat,
+                        selected = cat == selectedCategory,
+                        onClick = { selectedCategory = cat },
+                        isGlass = true,
+                    )
                 }
             }
         }

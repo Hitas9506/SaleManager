@@ -2,6 +2,7 @@ package com.example.hitasshop.feature.parties
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -34,6 +35,8 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.hitasshop.domain.VndFormat
 import com.example.hitasshop.domain.model.PartyType
 import com.example.hitasshop.ui.components.HitasCard
+import com.example.hitasshop.ui.components.GlassSurface
+import com.example.hitasshop.ui.theme.GlassTint
 import com.example.hitasshop.ui.theme.HitasColors
 import com.example.hitasshop.ui.theme.TabularNumberStyle
 
@@ -140,21 +143,26 @@ private fun SegmentTab(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
-        onClick = onClick,
-        modifier = modifier,
-        shape = CircleShape,
-        color = if (selected) HitasColors.Ink else HitasColors.Background,
-        border = if (selected) null else BorderStroke(1.dp, HitasColors.Border),
-    ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.bodySmall.copy(
-                fontWeight = FontWeight.SemiBold,
-                color = if (selected) Color.White else HitasColors.Ink,
-            ),
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-        )
+    if (selected) {
+        Surface(onClick = onClick, modifier = modifier, shape = CircleShape, color = HitasColors.Ink) {
+            TabLabel(title, true)
+        }
+    } else {
+        GlassSurface(modifier = modifier.clickable(onClick = onClick), shape = CircleShape, tint = GlassTint.Neutral) {
+            TabLabel(title, false)
+        }
     }
+}
+
+@Composable
+private fun TabLabel(title: String, selected: Boolean) {
+    Text(
+        text = title,
+        style = MaterialTheme.typography.bodySmall.copy(
+            fontWeight = FontWeight.SemiBold,
+            color = if (selected) Color.White else HitasColors.Ink,
+        ),
+        textAlign = TextAlign.Center,
+        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+    )
 }

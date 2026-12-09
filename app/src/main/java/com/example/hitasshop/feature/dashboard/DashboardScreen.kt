@@ -8,6 +8,14 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import com.example.hitasshop.ui.components.LocalHazeState
+import com.example.hitasshop.ui.theme.GlassTokens
+import dev.chrisbanes.haze.hazeSource
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.material.icons.Icons
@@ -71,12 +79,16 @@ fun DashboardScreen(
     val totalReceivable by partiesViewModel.totalReceivable.collectAsState()
     val totalPayable by partiesViewModel.totalPayable.collectAsState()
 
+    val hazeState = LocalHazeState.current
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .background(HitasColors.Background)
+            .then(if (hazeState != null) Modifier.hazeSource(hazeState) else Modifier)
             .statusBarsPadding(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 112.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = navBottom + 120.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
@@ -87,36 +99,64 @@ fun DashboardScreen(
         }
 
         item {
-            HitasCard {
-                Text("Doanh thu hôm nay", style = MaterialTheme.typography.bodySmall)
-                Spacer(Modifier.height(6.dp))
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Text(
-                        text = VndFormat.format(today.revenue),
-                        style = MaterialTheme.typography.displaySmall,
-                    )
-                    Text(
-                        text = " đ",
-                        style = MaterialTheme.typography.titleMedium.copy(color = HitasColors.InkMuted),
-                        modifier = Modifier.padding(bottom = 4.dp),
-                    )
-                }
-                Spacer(Modifier.height(10.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = GlassTokens.CardShape,
+                color = HitasColors.Ink,
+                shadowElevation = 6.dp,
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .drawBehind {
+                            drawCircle(
+                                brush = Brush.radialGradient(
+                                    colors = listOf(
+                                        HitasColors.Accent.copy(alpha = 0.42f),
+                                        Color.Transparent,
+                                    ),
+                                    center = Offset(size.width * 0.92f, size.height * 0.12f),
+                                    radius = size.maxDimension * 0.55f,
+                                ),
+                                radius = size.maxDimension * 0.55f,
+                                center = Offset(size.width * 0.92f, size.height * 0.12f),
+                            )
+                        }
+                        .padding(18.dp),
                 ) {
                     Text(
-                        text = "Lời gộp ${VndFormat.format(today.grossProfit)} đ",
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            color = if (today.grossProfit >= 0L) HitasColors.Positive else HitasColors.Accent,
-                            fontWeight = FontWeight.Medium,
-                        ),
+                        text = "Doanh thu hôm nay",
+                        style = MaterialTheme.typography.bodySmall.copy(color = Color.White.copy(alpha = 0.72f)),
                     )
-                    Text(
-                        text = "${today.invoiceCount} hóa đơn",
-                        style = MaterialTheme.typography.bodySmall,
-                    )
+                    Spacer(Modifier.height(6.dp))
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text(
+                            text = VndFormat.format(today.revenue),
+                            style = MaterialTheme.typography.displaySmall.copy(color = Color.White),
+                        )
+                        Text(
+                            text = " đ",
+                            style = MaterialTheme.typography.titleMedium.copy(color = Color.White.copy(alpha = 0.72f)),
+                            modifier = Modifier.padding(bottom = 4.dp),
+                        )
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = "Lời gộp ${VndFormat.format(today.grossProfit)} đ",
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                color = if (today.grossProfit >= 0L) Color(0xFF7CE0A3) else Color(0xFFFF8E94),
+                                fontWeight = FontWeight.Medium,
+                            ),
+                        )
+                        Text(
+                            text = "${today.invoiceCount} hóa đơn",
+                            style = MaterialTheme.typography.bodySmall.copy(color = Color.White.copy(alpha = 0.72f)),
+                        )
+                    }
                 }
             }
         }
@@ -276,9 +316,16 @@ private fun QuickActionPill(label: String, onClick: () -> Unit) {
 
 @Composable
 private fun QuickActionCard(label: String, sublabel: String, icon: androidx.compose.ui.graphics.vector.ImageVector, tint: androidx.compose.ui.graphics.Color, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Surface(onClick = onClick, modifier = modifier.height(108.dp), shape = RoundedCornerShape(18.dp), color = HitasColors.Surface, border = BorderStroke(1.dp, HitasColors.Border)) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier.height(108.dp),
+        shape = GlassTokens.CardShape,
+        color = HitasColors.Surface,
+        border = BorderStroke(0.5.dp, HitasColors.Border),
+        shadowElevation = 2.dp,
+    ) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.SpaceBetween) {
-            Box(Modifier.size(36.dp).background(tint, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(40.dp).background(tint, RoundedCornerShape(13.dp)), contentAlignment = Alignment.Center) {
                 androidx.compose.material3.Icon(icon, contentDescription = label, tint = HitasColors.Ink, modifier = Modifier.size(21.dp))
             }
             Column {

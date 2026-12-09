@@ -19,13 +19,17 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -35,6 +39,15 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.ui.graphics.Color
+import com.example.hitasshop.ui.components.FilterChip
+import com.example.hitasshop.ui.components.GlassSurface
+import com.example.hitasshop.ui.components.HitasInputField
+import com.example.hitasshop.ui.components.LocalHazeState
+import com.example.hitasshop.ui.theme.GlassTint
+import com.example.hitasshop.ui.theme.GlassTokens
+import dev.chrisbanes.haze.hazeSource
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -91,21 +104,25 @@ fun SaleScreen(
         ?.associateBy { it.productId }
         .orEmpty()
 
-    Column(
+    val hazeState = LocalHazeState.current
+    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
+    Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(HitasColors.Background)
-            .statusBarsPadding(),
+            .background(HitasColors.Background),
     ) {
-        Text(
-            text = "Hóa đơn bán",
-            style = MaterialTheme.typography.headlineMedium,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-        )
-
         LazyColumn(
-            modifier = Modifier.weight(1f),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .then(if (hazeState != null) Modifier.hazeSource(hazeState) else Modifier),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = statusTop + 56.dp,
+                bottom = navBottom + 256.dp,
+            ),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item {
@@ -282,26 +299,36 @@ fun SaleScreen(
             item { Spacer(Modifier.height(8.dp)) }
         }
 
-        // Sticky checkout bar matching Ban hang.png + room for floating nav bar
-        Surface(
-            color = HitasColors.Background,
-            shadowElevation = 0.dp,
+        Text(
+            text = "Hóa đơn bán",
+            style = MaterialTheme.typography.headlineMedium,
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .statusBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+        )
+
+        GlassSurface(
+            shape = RoundedCornerShape(GlassTokens.SaleBarCorner),
+            tint = GlassTint.Neutral,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(start = 16.dp, end = 16.dp, bottom = 104.dp),
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 320.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                    .padding(GlassTokens.SaleBarPadding),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                HorizontalDivider(color = HitasColors.Border, thickness = 1.dp)
                 if (showPaymentEdit) {
-                    OutlinedTextField(
+                    HitasInputField(
                         value = state.paidText,
                         onValueChange = viewModel::setPaid,
-                        label = { Text("Khách trả (đ)") },
+                        label = "Khách trả (đ)",
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
                 Row(
@@ -328,19 +355,41 @@ fun SaleScreen(
                         textAlign = TextAlign.End,
                     )
                 }
-                HitasPrimaryButton(
-                    text = "Thanh toán",
-                    enabled = state.preview is SaleOutcome.Ok,
-                    onClick = {
-                        scope.launch {
-                            val res = viewModel.submit()
-                            if (res is SubmitResult.Saved) {
-                                showPaymentEdit = false
-                                onSaved(res.number)
+                val payEnabled = state.preview is SaleOutcome.Ok
+                val payShape = RoundedCornerShape(GlassTokens.SalePayButtonCorner)
+                GlassSurface(
+                    shape = payShape,
+                    tint = GlassTint.Red,
+                    enabled = payEnabled,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp)
+                        .minimumInteractiveComponentSize()
+                        .clip(payShape)
+                        .clickable(enabled = payEnabled) {
+                            scope.launch {
+                                val res = viewModel.submit()
+                                if (res is SubmitResult.Saved) {
+                                    showPaymentEdit = false
+                                    onSaved(res.number)
+                                }
                             }
-                        }
-                    },
-                )
+                        },
+                ) {
+                    Box(
+                        modifier = Modifier.fillMaxWidth().height(52.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "Thanh toán",
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (payEnabled) Color.White else HitasColors.InkMuted,
+                            ),
+                        )
+                    }
+                }
             }
         }
     }
@@ -371,9 +420,10 @@ fun SaleScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     PriceTier.entries.forEach { t ->
                         FilterChip(
+                            text = "Giá ${tierShort(t).lowercase()}",
                             selected = state.tier == t,
                             onClick = { viewModel.setTier(t) },
-                            label = { Text("Giá ${tierShort(t).lowercase()}") },
+                            isGlass = false,
                         )
                     }
                 }
@@ -550,9 +600,10 @@ private fun ProductPickerSheet(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     p.units.forEach { u ->
                         FilterChip(
+                            text = u.name,
                             selected = unitId == u.id,
                             onClick = { unitId = u.id },
-                            label = { Text(u.name) },
+                            isGlass = false,
                         )
                     }
                 }
