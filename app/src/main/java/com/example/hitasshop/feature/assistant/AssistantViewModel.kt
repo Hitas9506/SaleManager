@@ -26,6 +26,7 @@ sealed interface ChatItem {
         override val id: Long,
         val text: String,
         val hasImage: Boolean,
+        val imageBytes: ByteArray? = null,
     ) : ChatItem
 
     data class Assistant(
@@ -89,7 +90,12 @@ class AssistantViewModel @Inject constructor(
         if (_state.value.loading) return
 
         val question = trimmed.ifEmpty { IMAGE_ONLY_QUESTION }
-        val userItem = ChatItem.User(id = nextId++, text = question, hasImage = image != null)
+        val userItem = ChatItem.User(
+            id = nextId++,
+            text = question,
+            hasImage = image != null,
+            imageBytes = image,
+        )
         val snapshotHistory = history.takeLast(MAX_HISTORY)
 
         _state.update { it.copy(items = it.items + userItem, loading = true, lastFailure = null) }

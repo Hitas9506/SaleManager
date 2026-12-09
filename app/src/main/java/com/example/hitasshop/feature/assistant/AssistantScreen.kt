@@ -1,22 +1,46 @@
 package com.example.hitasshop.feature.assistant
 
+import android.graphics.BitmapFactory
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -24,19 +48,73 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.example.hitasshop.ui.components.ArrowUpVector
+import com.example.hitasshop.ui.components.CameraLineVector
+import com.example.hitasshop.ui.components.CategorySwatch
+import com.example.hitasshop.ui.components.GalleryLineVector
 import com.example.hitasshop.ui.components.HitasCard
+import com.example.hitasshop.ui.components.PhotoCaptureHelper
+import com.example.hitasshop.ui.components.SparkleVector
+import com.example.hitasshop.ui.components.StatusDot
 import com.example.hitasshop.ui.theme.HitasColors
+import java.io.File
 
+private val SuggestedPrompts = listOf(
+    "Dây điện 2.5 còn bao nhiêu?",
+    "Doanh thu hôm nay?",
+    "Khách nào đang nợ?",
+    "Hàng nào tồn âm?",
+)
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AssistantScreen(
     onBack: () -> Unit,
+    onOpenProduct: (String) -> Unit = {},
     viewModel: AssistantViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsState()
+    val context = LocalContext.current
+    val listState = rememberLazyListState()
+
     var input by remember { mutableStateOf("") }
+    var pendingImage by remember { mutableStateOf<ByteArray?>(null) }
+    var pendingPhotoFile by remember { mutableStateOf<File?>(null) }
+    var pendingPhotoUri by remember { mutableStateOf<android.net.Uri?>(null) }
+
+    val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        val uri = pendingPhotoUri
+        if (ok && uri != null) {
+            pendingImage = PhotoCaptureHelper.decodeAndEncodeJpeg(context, uri, maxEdge = 1024, quality = 80)
+        }
+        pendingPhotoFile?.delete()
+        pendingPhotoFile = null
+        pendingPhotoUri = null
+    }
+
+    val galleryLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            pendingImage = PhotoCaptureHelper.decodeAndEncodeJpeg(context, uri, maxEdge = 1024, quality = 80)
+        }
+    }
+
+    LaunchedEffect(state.items.size, state.loading) {
+        val target = state.items.size + (if (state.loading) 1 else 0)
+        if (target > 0) {
+            listState.animateScrollToItem(target - 1)
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -44,44 +122,475 @@ fun AssistantScreen(
             .background(HitasColors.Background)
             .statusBarsPadding()
             .navigationBarsPadding()
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+            .imePadding(),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("Trợ lý HitasShop", style = MaterialTheme.typography.headlineSmall)
-            TextButton(onClick = onBack) { Text("Đóng") }
+            Text(
+                text = "Trợ lý",
+                style = MaterialTheme.typography.headlineLarge,
+                color = HitasColors.Ink,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (state.items.isNotEmpty()) {
+                    HeaderIconCircle(
+                        icon = Icons.Default.Refresh,
+                        contentDescription = "Cuộc trò chuyện mới",
+                        onClick = {
+                            viewModel.clear()
+                            pendingImage = null
+                        },
+                    )
+                }
+                HeaderIconCircle(
+                    icon = Icons.Default.Close,
+                    contentDescription = "Đóng",
+                    onClick = onBack,
+                )
+            }
         }
-        LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(state.items) { item ->
-                when (item) {
-                    is ChatItem.User -> HitasCard {
-                        Text("Bạn", style = MaterialTheme.typography.labelSmall, color = HitasColors.InkMuted)
-                        Text(item.text, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (state.items.isEmpty() && !state.loading) {
+                item {
+                    Spacer(Modifier.height(24.dp))
+                    HitasCard {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .clip(CircleShape)
+                                        .background(HitasColors.AccentTint),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = SparkleVector,
+                                        contentDescription = null,
+                                        tint = HitasColors.Accent,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                                Column {
+                                    Text("Hỏi nhanh kho hàng & doanh thu", style = MaterialTheme.typography.titleMedium)
+                                    Text(
+                                        text = "Còn ${state.remainingQuota} lượt AI hôm nay",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = HitasColors.InkMuted,
+                                    )
+                                }
+                            }
+
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                SuggestedPrompts.forEach { prompt ->
+                                    Surface(
+                                        onClick = { viewModel.send(prompt, null) },
+                                        shape = RoundedCornerShape(20.dp),
+                                        color = HitasColors.SurfaceMuted,
+                                        border = BorderStroke(0.5.dp, HitasColors.Border),
+                                    ) {
+                                        Text(
+                                            text = prompt,
+                                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                            color = HitasColors.Ink,
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
-                    is ChatItem.Assistant -> HitasCard {
-                        Text("HitasShop", style = MaterialTheme.typography.labelSmall, color = HitasColors.Accent)
-                        Text(item.text, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+
+            items(state.items, key = { it.id }) { item ->
+                when (item) {
+                    is ChatItem.User -> UserChatBubble(item)
+                    is ChatItem.Assistant -> AssistantChatBlock(
+                        item = item,
+                        onOpenProduct = onOpenProduct,
+                    )
+                }
+            }
+
+            if (state.loading) {
+                item {
+                    Row(modifier = Modifier.fillMaxWidth()) {
+                        Surface(
+                            shape = RoundedCornerShape(20.dp, 20.dp, 20.dp, 6.dp),
+                            color = HitasColors.Surface,
+                            border = BorderStroke(0.5.dp, HitasColors.Border),
+                            shadowElevation = 2.dp,
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(14.dp),
+                                    strokeWidth = 2.dp,
+                                    color = HitasColors.Accent,
+                                )
+                                Text("Đang tra cứu...", style = MaterialTheme.typography.bodyMedium, color = HitasColors.InkMuted)
+                            }
+                        }
                     }
                 }
             }
         }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            OutlinedTextField(
-                value = input,
-                onValueChange = { input = it },
-                modifier = Modifier.weight(1f),
-                shape = RoundedCornerShape(16.dp),
-                label = { Text("Hỏi về hàng hóa") },
+            pendingImage?.let { bytes ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.Start,
+                ) {
+                    PendingImagePreview(
+                        bytes = bytes,
+                        onRemove = { pendingImage = null },
+                    )
+                }
+            }
+
+            val canSend = (input.isNotBlank() || pendingImage != null) && !state.loading
+            Surface(
+                shape = RoundedCornerShape(28.dp),
+                color = HitasColors.Surface,
+                border = BorderStroke(0.5.dp, HitasColors.Border),
+                shadowElevation = 6.dp,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    ComposerIconCircle(
+                        icon = CameraLineVector,
+                        contentDescription = "Chụp ảnh hàng",
+                        onClick = {
+                            val (uri, file) = PhotoCaptureHelper.createTempImageUri(context)
+                            pendingPhotoFile = file
+                            pendingPhotoUri = uri
+                            cameraLauncher.launch(uri)
+                        },
+                    )
+                    ComposerIconCircle(
+                        icon = GalleryLineVector,
+                        contentDescription = "Chọn ảnh từ thư viện",
+                        onClick = { galleryLauncher.launch("image/*") },
+                    )
+                    BasicTextField(
+                        value = input,
+                        onValueChange = { input = it },
+                        maxLines = 3,
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = 14.sp,
+                            color = HitasColors.Ink,
+                        ),
+                        cursorBrush = SolidColor(HitasColors.Accent),
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(horizontal = 4.dp, vertical = 6.dp),
+                        decorationBox = { innerTextField ->
+                            if (input.isEmpty()) {
+                                Text(
+                                    text = "Hỏi tồn kho, giá, công nợ",
+                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                        fontSize = 14.sp,
+                                        color = HitasColors.InkMuted,
+                                    ),
+                                )
+                            }
+                            innerTextField()
+                        },
+                    )
+                    Surface(
+                        onClick = {
+                            if (canSend) {
+                                viewModel.send(input, pendingImage)
+                                input = ""
+                                pendingImage = null
+                            }
+                        },
+                        enabled = canSend,
+                        shape = CircleShape,
+                        color = if (canSend) HitasColors.Accent else HitasColors.SurfaceSubtle,
+                        modifier = Modifier.size(40.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = ArrowUpVector,
+                                contentDescription = "Gửi",
+                                tint = if (canSend) Color.White else HitasColors.InkMuted,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
+                }
+            }
+
+            Text(
+                text = "Câu hỏi và ảnh được gửi tới Google Gemini. Không gửi số điện thoại khách.",
+                style = MaterialTheme.typography.bodySmall,
+                color = HitasColors.InkMuted,
+                textAlign = TextAlign.Center,
             )
-            TextButton(enabled = input.isNotBlank() && !state.loading, onClick = { viewModel.send(input, null); input = "" }) { Text("Gửi") }
+        }
+    }
+}
+
+@Composable
+private fun HeaderIconCircle(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        shape = CircleShape,
+        color = HitasColors.Surface,
+        border = BorderStroke(0.5.dp, HitasColors.Border),
+        shadowElevation = 3.dp,
+        modifier = Modifier.size(40.dp),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = HitasColors.Ink,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ComposerIconCircle(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        shape = CircleShape,
+        color = HitasColors.SurfaceMuted,
+        modifier = Modifier.size(38.dp),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = HitasColors.Ink,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun PendingImagePreview(bytes: ByteArray, onRemove: () -> Unit) {
+    val bmp = remember(bytes) {
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+    } ?: return
+    Box(modifier = Modifier.size(72.dp)) {
+        Image(
+            bitmap = bmp,
+            contentDescription = "Ảnh đính kèm",
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(RoundedCornerShape(14.dp)),
+        )
+        Surface(
+            onClick = onRemove,
+            shape = CircleShape,
+            color = HitasColors.Ink,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(4.dp)
+                .size(20.dp),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(Icons.Default.Close, contentDescription = "Xóa ảnh", tint = Color.White, modifier = Modifier.size(12.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun UserChatBubble(item: ChatItem.User) {
+    val bmp = remember(item.id, item.imageBytes) {
+        item.imageBytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.End,
+    ) {
+        Surface(
+            shape = RoundedCornerShape(20.dp, 20.dp, 6.dp, 20.dp),
+            color = HitasColors.Ink,
+            shadowElevation = 2.dp,
+            modifier = Modifier.widthIn(max = 280.dp),
+        ) {
+            Column(
+                modifier = Modifier.padding(
+                    horizontal = if (bmp != null) 10.dp else 14.dp,
+                    vertical = 10.dp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (bmp != null) {
+                    Image(
+                        bitmap = bmp,
+                        contentDescription = "Ảnh đã gửi",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 120.dp, max = 180.dp)
+                            .clip(RoundedCornerShape(14.dp)),
+                    )
+                }
+                Text(
+                    text = item.text,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = HitasColors.OnAccent,
+                    ),
+                    modifier = Modifier.padding(horizontal = if (bmp != null) 4.dp else 0.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AssistantChatBlock(
+    item: ChatItem.Assistant,
+    onOpenProduct: (String) -> Unit,
+) {
+    val isWarningNotice = item.usedFallback || item.failure != null
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (isWarningNotice) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = HitasColors.WarningTint,
+                modifier = Modifier.fillMaxWidth(0.92f),
+            ) {
+                Text(
+                    text = item.text,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontSize = 14.sp,
+                        color = HitasColors.OnWarningTint,
+                        fontWeight = FontWeight.Medium,
+                    ),
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                )
+            }
+        } else {
+            Surface(
+                shape = RoundedCornerShape(20.dp, 20.dp, 20.dp, 6.dp),
+                color = HitasColors.Surface,
+                border = BorderStroke(0.5.dp, HitasColors.Border),
+                shadowElevation = 2.dp,
+                modifier = Modifier.widthIn(max = 300.dp),
+            ) {
+                Text(
+                    text = item.text,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontSize = 14.sp,
+                        color = HitasColors.Ink,
+                    ),
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                )
+            }
+        }
+
+        item.cards.forEach { card ->
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = HitasColors.Surface,
+                border = BorderStroke(0.5.dp, HitasColors.Border),
+                shadowElevation = 2.dp,
+                modifier = Modifier
+                    .fillMaxWidth(0.86f)
+                    .then(
+                        if (card.productId != null) {
+                            Modifier.clip(RoundedCornerShape(18.dp)).clickable { onOpenProduct(card.productId) }
+                        } else {
+                            Modifier
+                        },
+                    ),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    CategorySwatch(
+                        category = card.title,
+                        name = card.title,
+                        size = 40.dp,
+                        cornerRadius = 11.dp,
+                    )
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(
+                            text = card.title,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = HitasColors.Ink,
+                        )
+                        if (card.subtitle.isNotBlank()) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                StatusDot(color = HitasColors.Positive, size = 6.dp)
+                                Text(
+                                    text = card.subtitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = HitasColors.InkMuted,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
