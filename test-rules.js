@@ -6,6 +6,9 @@ const projectId = 'hitas-shop';
 const rules = readFileSync(resolve(__dirname, 'firestore.rules'), 'utf8');
 
 let testEnv;
+let failures = 0;
+function pass(msg) { console.log(`   ✅ PASS: ${msg}`); }
+function fail(msg) { failures++; console.log(`   ❌ FAIL: ${msg}`); }
 
 async function setup() {
   testEnv = await initializeTestEnvironment({
@@ -133,11 +136,10 @@ async function runTests() {
     console.log('   ✅ PASS: Denied as expected');
   }
 
-  // Test 7: Invoice update - only paid/debt allowed
-  console.log('\n7. Invoice update - only paid/debt allowed');
+  // Test 7: Invoice update - even paid/debt denied (create-only)
+  console.log('\n7. Invoice update - paid/debt denied (create-only)');
   try {
     const db = auth('member-uid').firestore();
-    // First create invoice
     await db.collection('stores/test/sales').doc('HD789').set({
       number: 'HD789',
       customerId: 'c1',
@@ -149,14 +151,13 @@ async function runTests() {
       debt: 5000,
       createdAt: new Date()
     });
-    // Update paid/debt - should work
     await db.collection('stores/test/sales').doc('HD789').update({
       paid: 10000,
       debt: 0
     });
-    console.log('   ✅ PASS: paid/debt update allowed');
+    fail('Should have been denied');
   } catch (e) {
-    console.log(`   ❌ FAIL: ${e.message}`);
+    pass('paid/debt update denied as expected');
   }
 
   // Test 8: Invoice update - immutable fields denied
@@ -206,12 +207,12 @@ async function runTests() {
     console.log('   ✅ PASS: Denied as expected');
   }
 
-  // Test 10: Movement create requires matching invoice
-  console.log('\n10. Movement create - SALE type requires matching sale invoice');
+  // Test 10: Movement create requires matching invoice in same batch
+  console.log('\n10. Movement create - SALE type requires matching sale invoice in same batch');
   try {
     const db = auth('member-uid').firestore();
-    // First create the sale invoice
-    await db.collection('stores/test/sales').doc('HDMOV1').set({
+    const b = db.batch();
+    b.set(db.collection('stores/test/sales').doc('HDMOV1'), {
       number: 'HDMOV1',
       customerId: 'c1',
       customerName: 'Test',
@@ -222,8 +223,7 @@ async function runTests() {
       debt: 0,
       createdAt: new Date()
     });
-    // Create movement with matching refId
-    await db.collection('stores/test/movements').doc('mov1').set({
+    b.set(db.collection('stores/test/movements').doc('HDMOV1_p1'), {
       productId: 'p1',
       type: 'SALE',
       deltaBase: -1,
@@ -232,9 +232,10 @@ async function runTests() {
       note: '',
       createdAt: new Date()
     });
-    console.log('   ✅ PASS: Movement allowed when sale invoice exists');
+    await b.commit();
+    pass('Movement allowed when sale invoice created in same batch');
   } catch (e) {
-    console.log(`   ❌ FAIL: ${e.message}`);
+    fail(e.message);
   }
 
   // Test 11: Movement create - SALE type denied without invoice
@@ -256,11 +257,12 @@ async function runTests() {
     console.log('   ✅ PASS: Denied as expected');
   }
 
-  // Test 12: Movement create - PURCHASE type requires matching purchase invoice
-  console.log('\n12. Movement create - PURCHASE type requires matching purchase invoice');
+  // Test 12: Movement create - PURCHASE type requires matching purchase invoice in same batch
+  console.log('\n12. Movement create - PURCHASE type requires matching purchase invoice in same batch');
   try {
     const db = auth('member-uid').firestore();
-    await db.collection('stores/test/purchases').doc('NHMOV1').set({
+    const b = db.batch();
+    b.set(db.collection('stores/test/purchases').doc('NHMOV1'), {
       number: 'NHMOV1',
       supplierId: 's1',
       supplierName: 'Test Supplier',
@@ -270,7 +272,7 @@ async function runTests() {
       debt: 0,
       createdAt: new Date()
     });
-    await db.collection('stores/test/movements').doc('mov3').set({
+    b.set(db.collection('stores/test/movements').doc('NHMOV1_p1'), {
       productId: 'p1',
       type: 'PURCHASE',
       deltaBase: 10,
@@ -279,27 +281,28 @@ async function runTests() {
       note: '',
       createdAt: new Date()
     });
-    console.log('   ✅ PASS: Movement allowed when purchase invoice exists');
+    await b.commit();
+    pass('Movement allowed when purchase invoice created in same batch');
   } catch (e) {
-    console.log(`   ❌ FAIL: ${e.message}`);
+    fail(e.message);
   }
 
-  // Test 13: Movement direct write denied (no SALE/PURCHASE type)
+  // Test 13: Movement direct write with invalid type denied
   console.log('\n13. Movement direct write with invalid type denied');
   try {
     const db = auth('member-uid').firestore();
     await db.collection('stores/test/movements').doc('mov4').set({
       productId: 'p1',
-      type: 'ADJUSTMENT',  // Not SALE or PURCHASE
+      type: 'BOGUS',
       deltaBase: 1,
       deltaValue: 10000,
       refId: 'HDMOV1',
       note: '',
       createdAt: new Date()
     });
-    console.log('   ❌ FAIL: Should have been denied');
+    fail('Should have been denied');
   } catch (e) {
-    console.log('   ✅ PASS: Denied as expected');
+    pass('Denied as expected');
   }
 
   // Test 14: Members document read allowed, write denied
@@ -333,8 +336,74 @@ async function runTests() {
     console.log(`   ❌ FAIL: ${e.message}`);
   }
 
+  // Test 16: Invoice cannot be updated, not even paid or debt
+  console.log('\n16. Invoice cannot be updated, not even paid or debt');
+  try {
+    const db = auth('member-uid').firestore();
+    await db.collection('stores/test/sales').doc('HD5').set({ number: 'HD5', total: 1000, schemaVersion: 1 });
+    let blocked = false;
+    try {
+      await db.collection('stores/test/sales').doc('HD5').update({ paid: 1 });
+    } catch (_) {
+      blocked = true;
+    }
+    if (blocked) pass('Invoice update blocked'); else fail('Invoice update should fail');
+  } catch (e) {
+    fail(e.message);
+  }
+
+  // Test 17: Payment is create-only with a positive amount
+  console.log('\n17. Payment is create-only with a positive amount');
+  try {
+    const db = auth('member-uid').firestore();
+    let rejectedZero = false;
+    try { await db.collection('stores/test/payments').doc('p0').set({ amount: 0, schemaVersion: 1 }); } catch (_) { rejectedZero = true; }
+    await db.collection('stores/test/payments').doc('p_pos').set({ amount: 5, schemaVersion: 1 });
+    let rejectedOverwrite = false;
+    try { await db.collection('stores/test/payments').doc('p_pos').set({ amount: 5, schemaVersion: 1 }); } catch (_) { rejectedOverwrite = true; }
+    if (rejectedZero && rejectedOverwrite) pass('Payment create-only positive amount enforced');
+    else fail('Payment validation failed');
+  } catch (e) {
+    fail(e.message);
+  }
+
+  // Test 18: Purchase movement needs its purchase in the same batch
+  console.log('\n18. Purchase movement needs its purchase in the same batch');
+  try {
+    const db = auth('member-uid').firestore();
+    await db.collection('stores/test/movements').doc('NH1_p1').set({
+      type: 'PURCHASE', refId: 'NH1', productId: 'p1', schemaVersion: 1,
+    });
+    fail('Standalone purchase movement should be denied');
+  } catch (e) {
+    pass('Standalone purchase movement denied');
+  }
+
+  // Test 19: A sale touching 8 products stays under the access-call limit
+  console.log('\n19. A sale touching 8 products stays under the access-call limit');
+  try {
+    const db = auth('member-uid').firestore();
+    const b = db.batch();
+    b.set(db.collection('stores/test/sales').doc('HD8'), { number: 'HD8', total: 1000, schemaVersion: 1 });
+    for (let i = 1; i <= 8; i++) {
+      b.set(db.collection('stores/test/products').doc(`q${i}`), { name: `q${i}`, schemaVersion: 1 });
+      b.set(db.collection('stores/test/movements').doc(`HD8_q${i}`), {
+        type: 'SALE', refId: 'HD8', productId: `q${i}`, schemaVersion: 1,
+      });
+    }
+    b.set(db.collection('stores/test/customers').doc('c8'), { name: 'B', balance: 5, schemaVersion: 1 });
+    await b.commit();
+    pass('8-product sale batch committed under access-call limit');
+  } catch (e) {
+    fail(e.message);
+  }
+
   await teardown();
-  console.log('\n=== ALL TESTS COMPLETED ===');
+  console.log(`\n=== ALL TESTS COMPLETED (failures=${failures}) ===`);
+  if (failures > 0) process.exitCode = 1;
 }
 
-runTests().catch(console.error);
+runTests().catch((err) => {
+  console.error(err);
+  process.exitCode = 1;
+});

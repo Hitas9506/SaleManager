@@ -1,61 +1,66 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    function isMember(storeId) {
+    function isMember(s) {
       return request.auth != null
-        && exists(/databases/$(database)/documents/stores/$(storeId)/members/$(request.auth.uid));
+        && exists(/databases/$(database)/documents/stores/$(s)/members/$(request.auth.uid));
+    }
+    function p(s, col, id) {
+      return /databases/$(database)/documents/stores/$(s)/$(col)/$(id);
     }
 
-    match /stores/{storeId}/members/{memberId} {
-      allow read: if request.auth != null;
-      allow write: if false;
-    }
-
-    match /stores/{storeId}/sales/{invoiceId} {
-      allow read: if isMember(storeId);
-      allow create: if isMember(storeId)
-        && request.resource.data.number == invoiceId;
-      allow update: if isMember(storeId)
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['paid', 'debt']);
-      allow delete: if false;
-    }
-
-    match /stores/{storeId}/purchases/{invoiceId} {
-      allow read: if isMember(storeId);
-      allow create: if isMember(storeId)
-        && request.resource.data.number == invoiceId;
-      allow update: if isMember(storeId)
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['paid', 'debt']);
-      allow delete: if false;
-    }
-
-    match /stores/{storeId}/movements/{movementId} {
-      allow read: if isMember(storeId);
-      allow create: if isMember(storeId)
-        && (
-          (request.resource.data.type == 'SALE'
-            && getAfter(/databases/$(database)/documents/stores/$(storeId)/sales/$(request.resource.data.refId)).data.number == request.resource.data.refId)
-          ||
-          (request.resource.data.type == 'PURCHASE'
-            && getAfter(/databases/$(database)/documents/stores/$(storeId)/purchases/$(request.resource.data.refId)).data.number == request.resource.data.refId)
+    match /stores/{s} {
+      match /members/{uid} {
+        allow read: if isMember(s);
+        allow write: if false;
+      }
+      match /products/{id} {
+        allow read, write: if isMember(s);
+      }
+      match /customers/{id} {
+        allow read: if isMember(s);
+        allow create, update: if isMember(s)
+          && request.resource.data.balance is number
+          && request.resource.data.balance >= 0;
+        allow delete: if false;
+      }
+      match /suppliers/{id} {
+        allow read: if isMember(s);
+        allow create, update: if isMember(s)
+          && request.resource.data.balance is number
+          && request.resource.data.balance >= 0;
+        allow delete: if false;
+      }
+      match /sales/{n} {
+        allow read: if isMember(s);
+        allow create: if isMember(s) && request.resource.data.number == n;
+        allow update, delete: if false;
+      }
+      match /purchases/{n} {
+        allow read: if isMember(s);
+        allow create: if isMember(s) && request.resource.data.number == n;
+        allow update, delete: if false;
+      }
+      match /payments/{id} {
+        allow read: if isMember(s);
+        allow create: if isMember(s)
+          && request.resource.data.amount is number
+          && request.resource.data.amount > 0;
+        allow update, delete: if false;
+      }
+      match /movements/{id} {
+        allow read: if isMember(s);
+        allow create: if isMember(s) && (
+          request.resource.data.type == 'ADJUSTMENT'
+          || (request.resource.data.type == 'SALE'
+            && !exists(p(s, 'sales', request.resource.data.refId))
+            && existsAfter(p(s, 'sales', request.resource.data.refId)))
+          || (request.resource.data.type == 'PURCHASE'
+            && !exists(p(s, 'purchases', request.resource.data.refId))
+            && existsAfter(p(s, 'purchases', request.resource.data.refId)))
         );
-      allow update, delete: if false;
-    }
-
-    match /stores/{storeId}/products/{documentId} {
-      allow read, write: if isMember(storeId);
-    }
-
-    match /stores/{storeId}/customers/{documentId} {
-      allow read, write: if isMember(storeId);
-    }
-
-    match /stores/{storeId}/suppliers/{documentId} {
-      allow read, write: if isMember(storeId);
-    }
-
-    match /stores/{storeId}/payments/{documentId} {
-      allow read, write: if isMember(storeId);
+        allow update, delete: if false;
+      }
     }
   }
 }
