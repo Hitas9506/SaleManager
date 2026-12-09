@@ -16,6 +16,7 @@ import com.example.hitasshop.domain.model.PartyType
 import com.example.hitasshop.domain.model.PriceTier
 import com.example.hitasshop.domain.model.Supplier
 import com.example.hitasshop.domain.repo.CommitResult
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -117,6 +118,30 @@ class InMemoryStoreTest {
         assertEquals(1500L, s.get("p1")!!.stockBase)
         assertEquals(200_000L, s.getCustomer("c1")!!.balance)
         assertEquals(1, s.movements.count { it.refId == "HD1" })
+    }
+
+    @Test
+    fun `observeSalesBetween is start inclusive and end exclusive`() = runTest {
+        val s = seeded()
+        suspend fun sellAt(num: String, at: Instant) {
+            val ok = SaleBuilder.build(
+                SaleDraft(null, PriceTier.RETAIL, listOf(SaleDraftLine("p1", "roll", 100)), 23_000),
+                mapOf("p1" to s.get("p1")!!),
+                null,
+                num,
+                at,
+            ) as SaleOutcome.Ok
+            s.commit(ok)
+        }
+        val from = Instant.parse("2026-12-04T17:00:00Z")
+        val toExclusive = Instant.parse("2026-12-05T17:00:00Z")
+        sellAt("HD-BEFORE", from.minusMillis(1))
+        sellAt("HD-AT-FROM", from)
+        sellAt("HD-INSIDE", from.plusSeconds(60))
+        sellAt("HD-AT-END", toExclusive)
+
+        val numbers = s.observeSalesBetween(from, toExclusive).first().map { it.number }.toSet()
+        assertEquals(setOf("HD-AT-FROM", "HD-INSIDE"), numbers)
     }
 
     @Test

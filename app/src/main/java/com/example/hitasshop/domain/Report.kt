@@ -14,10 +14,6 @@ data class Summary(
 )
 
 object Report {
-    fun validateRange(from: Instant, to: Instant) {
-        require(from < to) { "Report range must be start-inclusive and end-exclusive" }
-    }
-
     fun summarize(invoices: List<SaleInvoice>): Summary {
         val revenue = invoices.sumOf { it.total }
         val cost = invoices.sumOf { inv -> inv.lines.sumOf { it.costTotal } }
@@ -30,17 +26,9 @@ object Report {
         )
     }
 
-    fun dayRange(date: LocalDate, zone: ZoneId): Pair<Instant, Instant> {
-        val start = date.atStartOfDay(zone).toInstant()
-        val end = date.plusDays(1).atStartOfDay(zone).toInstant()
-        validateRange(start, end)
-        return start to end
-    }
+    fun dayRange(date: LocalDate, zone: ZoneId): Pair<Instant, Instant> =
+        DateRange.ofDay(date, zone).let { it.from to it.toExclusive }
 
-    fun monthRange(ym: YearMonth, zone: ZoneId): Pair<Instant, Instant> {
-        val start = ym.atDay(1).atStartOfDay(zone).toInstant()
-        val end = ym.plusMonths(1).atDay(1).atStartOfDay(zone).toInstant()
-        validateRange(start, end)
-        return start to end
-    }
+    fun monthRange(ym: YearMonth, zone: ZoneId): Pair<Instant, Instant> =
+        DateRange.ofMonth(ym, zone).let { it.from to it.toExclusive }
 }

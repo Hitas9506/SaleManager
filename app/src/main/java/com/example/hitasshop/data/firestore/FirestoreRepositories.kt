@@ -283,7 +283,6 @@ class FirestoreSaleRepository @Inject constructor(
     override fun observeSalesBetween(from: Instant, to: Instant): Flow<List<SaleInvoice>> =
         col.whereGreaterThanOrEqualTo("createdAt", from.toTimestamp())
             .whereLessThan("createdAt", to.toTimestamp())
-            .limit(1000)
             .observeSnapshots(Mappers::toSaleInvoice)
 }
 
@@ -323,7 +322,6 @@ class FirestorePurchaseRepository @Inject constructor(
     override fun observePurchasesBetween(from: Instant, to: Instant): Flow<List<PurchaseInvoice>> =
         col.whereGreaterThanOrEqualTo("createdAt", from.toTimestamp())
             .whereLessThan("createdAt", to.toTimestamp())
-            .limit(1000)
             .observeSnapshots(Mappers::toPurchaseInvoice)
 }
 

@@ -3,6 +3,7 @@ package com.example.hitasshop.data.firestore
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.example.hitasshop.core.StorePaths
+import com.example.hitasshop.domain.DateRange
 import com.example.hitasshop.domain.SaleBuilder
 import com.example.hitasshop.domain.SaleDraft
 import com.example.hitasshop.domain.SaleDraftLine
@@ -18,6 +19,7 @@ import com.example.hitasshop.domain.repo.CommitResult
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
 import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.tasks.await
 import org.junit.Assert.assertEquals
@@ -25,6 +27,8 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.time.Instant
+import java.time.YearMonth
+import java.time.ZoneId
 
 @RunWith(AndroidJUnit4::class)
 class FirestoreRepositoriesTest {
@@ -134,5 +138,25 @@ class FirestoreRepositoriesTest {
         val updated = customers.getCustomer("c1")!!
         assertEquals("0909", updated.phone)
         assertEquals(200_000L, updated.balance)
+    }
+
+    @Test
+    fun monthRevenueCountsAll1200Invoices() = runBlocking {
+        val sales = FirestoreSaleRepository(dbA, paths)
+        products.upsert(wire().copy(stockBase = 100_000_000L, stockValue = 0L))
+        val zone = ZoneId.of("Asia/Ho_Chi_Minh")
+        val r = DateRange.ofMonth(YearMonth.of(2026, 12), zone)
+        repeat(1200) { i ->
+            val ok = SaleBuilder.build(
+                SaleDraft(null, PriceTier.RETAIL, listOf(SaleDraftLine("p1", "roll", 1)), 230L),
+                mapOf("p1" to products.get("p1")!!),
+                null,
+                "HD1200-$i",
+                r.from.plusSeconds(i.toLong()),
+            ) as SaleOutcome.Ok
+            sales.commit(ok)
+        }
+        val invoices = sales.observeSalesBetween(r.from, r.toExclusive).first()
+        assertEquals(1200, invoices.size)
     }
 }

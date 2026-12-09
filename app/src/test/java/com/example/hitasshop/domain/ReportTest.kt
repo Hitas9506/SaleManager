@@ -56,11 +56,11 @@ class ReportTest {
 
     @Test
     fun `reversed report range is rejected`() {
-        val start = Instant.parse("2026-12-06T00:00:00Z")
-        val end = Instant.parse("2026-12-05T00:00:00Z")
-        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
-            Report.validateRange(start, end)
-        }
+        val start = LocalDate.of(2026, 12, 6)
+        val end = LocalDate.of(2026, 12, 5)
+        org.junit.Assert.assertTrue(
+            DateRange.ofDays(start, end, ZoneId.of("Asia/Ho_Chi_Minh")).isFailure,
+        )
     }
 
     @Test

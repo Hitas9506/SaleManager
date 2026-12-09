@@ -1,5 +1,6 @@
 package com.example.hitasshop.domain.assistant
 
+import com.example.hitasshop.domain.DateRange
 import com.example.hitasshop.domain.PriceResolver
 import com.example.hitasshop.domain.Quantities
 import com.example.hitasshop.domain.Report
@@ -23,7 +24,6 @@ import kotlinx.serialization.json.put
 import java.time.Clock
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.temporal.ChronoUnit
 
 enum class ParamType { STRING, INTEGER }
 
@@ -220,14 +220,11 @@ class ToolExecutor(
             ?: return errorResult("Định dạng ngày from không hợp lệ: $fromRaw")
         val toDate = runCatching { LocalDate.parse(toRaw) }.getOrNull()
             ?: return errorResult("Định dạng ngày to không hợp lệ: $toRaw")
-        if (fromDate.isAfter(toDate)) return errorResult("Ngày bắt đầu lớn hơn ngày kết thúc")
-        if (ChronoUnit.DAYS.between(fromDate, toDate) > 366) {
-            return errorResult("Khoảng thời gian vượt quá 366 ngày")
+        val range = DateRange.ofDays(fromDate, toDate, zone).getOrElse {
+            return errorResult(it.message ?: "Khoảng thời gian không hợp lệ")
         }
 
-        val start = Report.dayRange(fromDate, zone).first
-        val end = Report.dayRange(toDate, zone).second
-        val invoices = sales.observeSalesBetween(start, end).first()
+        val invoices = sales.observeSalesBetween(range.from, range.toExclusive).first()
         val summary = Report.summarize(invoices)
 
         val json = buildJsonObject {
