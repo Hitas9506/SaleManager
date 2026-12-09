@@ -21,7 +21,15 @@ android {
     }
 
     buildTypes {
+        debug {
+            val demoEmail = (project.findProperty("DEMO_EMAIL") as? String).orEmpty()
+            val demoPassword = (project.findProperty("DEMO_PASSWORD") as? String).orEmpty()
+            buildConfigField("String", "DEMO_EMAIL", "\"${demoEmail.replace("\\", "\\\\").replace("\"", "\\\"")}\"")
+            buildConfigField("String", "DEMO_PASSWORD", "\"${demoPassword.replace("\\", "\\\\").replace("\"", "\\\"")}\"")
+        }
         release {
+            buildConfigField("String", "DEMO_EMAIL", "\"\"")
+            buildConfigField("String", "DEMO_PASSWORD", "\"\"")
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
@@ -35,6 +43,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
