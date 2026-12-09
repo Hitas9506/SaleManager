@@ -3,6 +3,7 @@ package com.example.hitasshop.feature.auth
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,6 +16,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -26,6 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -40,14 +44,28 @@ fun LoginScreen(
     state: AuthState,
     onSignIn: (email: String, password: String) -> Unit,
 ) {
-    var email by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
-    val quickAccounts = remember {
-        QuickFillAccounts.from(
-            debug = BuildConfig.DEBUG,
-            email = BuildConfig.DEMO_EMAIL,
-            password = BuildConfig.DEMO_PASSWORD,
+    val context = LocalContext.current
+    val quickAccount = remember(context) {
+        val saved = FamilyCredentialPrefs.load(context)
+        QuickFillAccounts.resolve(
+            savedEmail = saved?.email.orEmpty(),
+            savedPassword = saved?.password.orEmpty(),
+            buildEmail = BuildConfig.FAMILY_EMAIL,
+            buildPassword = BuildConfig.FAMILY_PASSWORD,
         )
+    }
+
+    var email by remember { mutableStateOf(quickAccount?.email.orEmpty()) }
+    var password by remember { mutableStateOf(quickAccount?.password.orEmpty()) }
+    var rememberAccount by remember { mutableStateOf(true) }
+
+    val submitCredentials: (String, String) -> Unit = { e, p ->
+        if (rememberAccount && e.isNotBlank() && p.isNotEmpty()) {
+            FamilyCredentialPrefs.save(context, e, p)
+        } else if (!rememberAccount) {
+            FamilyCredentialPrefs.clear(context)
+        }
+        onSignIn(e, p)
     }
 
     Column(
@@ -64,7 +82,7 @@ fun LoginScreen(
     ) {
         Text("HitasShop", style = MaterialTheme.typography.displayLarge)
         Spacer(Modifier.height(4.dp))
-        Text("Quản lý bán hàng điện nước", style = MaterialTheme.typography.bodyMedium, color = HitasColors.InkMuted)
+        Text("Quản lý bán hàng điện nước gia đình", style = MaterialTheme.typography.bodyMedium, color = HitasColors.InkMuted)
         Spacer(Modifier.height(20.dp))
         HitasCard {
             OutlinedTextField(
@@ -87,9 +105,25 @@ fun LoginScreen(
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.fillMaxWidth(),
             )
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Checkbox(
+                    checked = rememberAccount,
+                    onCheckedChange = { rememberAccount = it },
+                    colors = CheckboxDefaults.colors(checkedColor = HitasColors.Accent),
+                )
+                Text(
+                    text = "Tự động điền & lưu để đăng nhập nhanh",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = HitasColors.InkMuted,
+                )
+            }
+            Spacer(Modifier.height(12.dp))
             if (state is AuthState.Error) {
-                Text(state.message, style = MaterialTheme.typography.bodySmall, color = HitasColors.Accent)
+                Text(state.message, style = MaterialTheme.typography.bodySmall, color = HitasColors.Danger)
                 Spacer(Modifier.height(12.dp))
             }
             if (state is AuthState.Loading) {
@@ -97,14 +131,18 @@ fun LoginScreen(
             } else {
                 HitasPrimaryButton(
                     text = "Đăng nhập",
-                    onClick = { onSignIn(email, password) },
+                    onClick = { submitCredentials(email, password) },
                     modifier = Modifier.fillMaxWidth(),
                 )
-                quickAccounts.forEach { account ->
+                quickAccount?.let { account ->
                     Spacer(Modifier.height(10.dp))
                     OutlinedPillButton(
                         text = "Đăng nhập nhanh (${account.label})",
-                        onClick = { onSignIn(account.email, account.password) },
+                        onClick = {
+                            email = account.email
+                            password = account.password
+                            submitCredentials(account.email, account.password)
+                        },
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }

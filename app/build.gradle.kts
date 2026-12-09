@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -6,6 +8,18 @@ plugins {
     alias(libs.plugins.hilt)
     alias(libs.plugins.google.services)
 }
+
+val localProps = Properties().apply {
+    val f = rootProject.file("local.properties")
+    if (f.exists()) f.inputStream().use(::load)
+}
+
+fun localOrGradleProp(name: String): String =
+    (project.findProperty(name) as? String)?.takeIf { it.isNotBlank() }
+        ?: localProps.getProperty(name).orEmpty()
+
+fun escapeBuildConfig(value: String): String =
+    value.replace("\\", "\\\\").replace("\"", "\\\"")
 
 android {
     namespace = "com.example.hitasshop"
@@ -18,18 +32,19 @@ android {
         versionCode = 1
         versionName = "1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        val familyEmail = localOrGradleProp("FAMILY_EMAIL").ifBlank { localOrGradleProp("DEMO_EMAIL") }
+        val familyPassword = localOrGradleProp("FAMILY_PASSWORD").ifBlank { localOrGradleProp("DEMO_PASSWORD") }
+        buildConfigField("String", "FAMILY_EMAIL", "\"${escapeBuildConfig(familyEmail)}\"")
+        buildConfigField("String", "FAMILY_PASSWORD", "\"${escapeBuildConfig(familyPassword)}\"")
+        buildConfigField("String", "DEMO_EMAIL", "\"${escapeBuildConfig(familyEmail)}\"")
+        buildConfigField("String", "DEMO_PASSWORD", "\"${escapeBuildConfig(familyPassword)}\"")
     }
 
     buildTypes {
         debug {
-            val demoEmail = (project.findProperty("DEMO_EMAIL") as? String).orEmpty()
-            val demoPassword = (project.findProperty("DEMO_PASSWORD") as? String).orEmpty()
-            buildConfigField("String", "DEMO_EMAIL", "\"${demoEmail.replace("\\", "\\\\").replace("\"", "\\\"")}\"")
-            buildConfigField("String", "DEMO_PASSWORD", "\"${demoPassword.replace("\\", "\\\\").replace("\"", "\\\"")}\"")
         }
         release {
-            buildConfigField("String", "DEMO_EMAIL", "\"\"")
-            buildConfigField("String", "DEMO_PASSWORD", "\"\"")
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }

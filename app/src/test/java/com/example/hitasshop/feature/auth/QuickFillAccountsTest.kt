@@ -1,23 +1,35 @@
 package com.example.hitasshop.feature.auth
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class QuickFillAccountsTest {
-    @Test fun `release build never offers quick fill`() {
-        assertTrue(QuickFillAccounts.from(false, "a@b.c", "x").isEmpty())
+    @Test
+    fun `blank email or password offers nothing`() {
+        assertTrue(QuickFillAccounts.from("", "x").isEmpty())
+        assertTrue(QuickFillAccounts.from("a@b.c", "").isEmpty())
     }
 
-    @Test fun `debug with blank values offers nothing`() {
-        assertTrue(QuickFillAccounts.from(true, "", "x").isEmpty())
-        assertTrue(QuickFillAccounts.from(true, "a@b.c", "").isEmpty())
-    }
-
-    @Test fun `debug with both values offers one account`() {
+    @Test
+    fun `both values offer family quick login account`() {
         assertEquals(
-            listOf(QuickFill("Demo", "a@b.c", "x")),
-            QuickFillAccounts.from(true, "a@b.c", "x"),
+            listOf(QuickFill("Gia đình", "a@b.c", "x")),
+            QuickFillAccounts.from(" a@b.c ", "x"),
         )
+    }
+
+    @Test
+    fun `resolve prefers saved device credentials and falls back to build config`() {
+        assertEquals(
+            QuickFill("Gia đình", "saved@home.vn", "pass1"),
+            QuickFillAccounts.resolve("saved@home.vn", "pass1", "build@home.vn", "pass2"),
+        )
+        assertEquals(
+            QuickFill("Gia đình", "build@home.vn", "pass2"),
+            QuickFillAccounts.resolve("", "", "build@home.vn", "pass2"),
+        )
+        assertNull(QuickFillAccounts.resolve("", "", "", ""))
     }
 }
