@@ -26,6 +26,8 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -34,6 +36,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,19 +51,25 @@ import com.example.hitasshop.domain.VndFormat
 import com.example.hitasshop.domain.catalog.DefaultUnit
 import com.example.hitasshop.domain.catalog.StockFilter
 import com.example.hitasshop.domain.model.PriceTier
+import com.example.hitasshop.domain.model.Product
+import com.example.hitasshop.ui.components.ActionTone
 import com.example.hitasshop.ui.components.ActiveFilterStrip
 import com.example.hitasshop.ui.components.CatalogFilterSheet
 import com.example.hitasshop.ui.components.CategorySwatch
+import com.example.hitasshop.ui.components.ConfirmActionDialog
 import com.example.hitasshop.ui.components.FilterActionButton
 import com.example.hitasshop.ui.components.GlassCircleButton
 import com.example.hitasshop.ui.components.HitasCard
 import com.example.hitasshop.ui.components.LocalHazeState
 import com.example.hitasshop.ui.components.SearchField
 import com.example.hitasshop.ui.components.StatusDot
+import com.example.hitasshop.ui.components.SwipeDeleteRow
+import com.example.hitasshop.ui.components.showUndoSnackbar
 import com.example.hitasshop.ui.components.stockFilterLabel
 import com.example.hitasshop.ui.theme.HitasColors
 import com.example.hitasshop.ui.theme.TabularNumberStyle
 import dev.chrisbanes.haze.hazeSource
+import kotlinx.coroutines.launch
 
 @Composable
 fun ProductListScreen(
@@ -72,12 +81,19 @@ fun ProductListScreen(
     viewModel: ProductListViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsState()
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
     var showQuickAdd by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
     var filterOpen by remember { mutableStateOf(false) }
+    var pendingDeleteIds by remember { mutableStateOf(emptySet<String>()) }
+    var confirmDeleteProduct by remember { mutableStateOf<Product?>(null) }
 
     val hazeState = LocalHazeState.current
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val visibleRows = remember(state.rows, pendingDeleteIds) {
+        state.rows.filter { it.product.id !in pendingDeleteIds }
+    }
 
     val activeFilters = buildList {
         if (state.stock != StockFilter.ALL) add(stockFilterLabel(state.stock))
@@ -85,9 +101,7 @@ fun ProductListScreen(
     }
 
     Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(HitasColors.Background),
+        modifier = Modifier.fillMaxSize(),
     ) {
         Column(
             modifier = Modifier
@@ -199,21 +213,24 @@ fun ProductListScreen(
                 ),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                items(state.rows, key = { it.product.id }) { row ->
+                items(visibleRows, key = { it.product.id }) { row ->
                     val p = row.product
                     val defaultUnit = if (p.units.isNotEmpty()) DefaultUnit.pick(p, PriceTier.RETAIL) else null
                     val retailPrice = defaultUnit?.let { PriceResolver.price(p, it.id, PriceTier.RETAIL) }
                     val priceLabel = when {
                         retailPrice != null ->
-                            if (p.units.size > 1) "${VndFormat.format(retailPrice)}đ/${defaultUnit.name}"
-                            else "${VndFormat.format(retailPrice)}đ"
+                            if (p.units.size > 1) "${VndFormat.format(retailPrice)} đ/${defaultUnit.name}"
+                            else "${VndFormat.format(retailPrice)} đ"
                         p.currentCost != null -> {
                             val uName = p.units.find { it.id == p.currentCost.unitId }?.name
-                            "${VndFormat.format(p.currentCost.amount)}đ" + (uName?.let { "/$it" } ?: "")
+                            "${VndFormat.format(p.currentCost.amount)} đ" + (uName?.let { "/$it" } ?: "")
                         }
                         else -> "Chưa có giá"
                     }
 
+                    SwipeDeleteRow(
+                        onRequestDelete = { confirmDeleteProduct = p },
+                    ) {
                     HitasCard(
                         onClick = { onEdit(p.id) },
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
@@ -278,7 +295,7 @@ fun ProductListScreen(
                                         Text(
                                             text = "Tồn: ${row.stockText}",
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = HitasColors.InkMuted,
+                                            color = HitasColors.Ink,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
@@ -298,9 +315,42 @@ fun ProductListScreen(
                             )
                         }
                     }
+                    }
                 }
             }
         }
+
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = navBottom + 100.dp, start = 16.dp, end = 16.dp),
+        )
+    }
+
+    confirmDeleteProduct?.let { target ->
+        ConfirmActionDialog(
+            title = "Xóa sản phẩm?",
+            message = "Bạn có chắc muốn xóa \"${target.name}\" khỏi kho hàng? Bạn có 5 giây để hoàn tác.",
+            confirmLabel = "Xóa sản phẩm",
+            tone = ActionTone.DELETE,
+            onConfirm = {
+                confirmDeleteProduct = null
+                pendingDeleteIds = pendingDeleteIds + target.id
+                scope.launch {
+                    showUndoSnackbar(
+                        snackbarHostState = snackbarHostState,
+                        message = "Đã xóa \"${target.name}\"",
+                        onUndo = { pendingDeleteIds = pendingDeleteIds - target.id },
+                        onCommit = {
+                            viewModel.deleteProduct(target.id)
+                            pendingDeleteIds = pendingDeleteIds - target.id
+                        },
+                    )
+                }
+            },
+            onDismiss = { confirmDeleteProduct = null },
+        )
     }
 
     if (filterOpen) {

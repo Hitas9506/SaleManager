@@ -1,30 +1,30 @@
 package com.example.hitasshop.feature.sale
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.hitasshop.ui.components.GlassSurface
 import com.example.hitasshop.ui.components.StatusDot
+import com.example.hitasshop.ui.theme.GlassTint
 import com.example.hitasshop.ui.theme.HitasColors
 import com.example.hitasshop.ui.theme.TabularNumberStyle
 
@@ -39,11 +39,8 @@ fun CartBar(
 ) {
     if (lineCount == 0) return
     val shape = RoundedCornerShape(28.dp)
-    Surface(
+    GlassSurface(
         shape = shape,
-        color = HitasColors.Surface,
-        border = BorderStroke(0.5.dp, HitasColors.Border),
-        shadowElevation = 8.dp,
         modifier = modifier
             .fillMaxWidth()
             .minimumInteractiveComponentSize()
@@ -72,7 +69,7 @@ fun CartBar(
                     Text(
                         text = subtitle ?: "Giỏ hàng",
                         style = MaterialTheme.typography.bodySmall,
-                        color = HitasColors.InkMuted,
+                        color = HitasColors.Ink,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -88,9 +85,9 @@ fun CartBar(
                 )
             }
 
-            Surface(
+            GlassSurface(
                 shape = RoundedCornerShape(20.dp),
-                color = HitasColors.Accent,
+                tint = GlassTint.Red,
                 modifier = Modifier.height(44.dp),
             ) {
                 Box(

@@ -11,21 +11,21 @@ enum class GlassTint {
 }
 
 object GlassTokens {
-    val BlurRadius = 14.dp
-    val OuterBorderWidth = 0.5.dp
-    val InnerHighlightWidth = 1.dp
+    val BlurRadius = 20.dp
+    val OuterBorderWidth = 0.6.dp
+    val InnerHighlightWidth = 1.25.dp
 
-    val NeutralGlassBackground = Color(0xFFFFFFFF).copy(alpha = 0.96f)
-    val RedGlassBackground = Color(0xFF0891B2).copy(alpha = 0.92f)
-    val BlackGlassBackground = Color(0xFF0F172A).copy(alpha = 0.88f)
+    val NeutralGlassBackground = Color(0xFFFFFFFF).copy(alpha = 0.72f)
+    val RedGlassBackground = Color(0xFF0891B2).copy(alpha = 0.86f)
+    val BlackGlassBackground = Color(0xFF0B1220).copy(alpha = 0.82f)
 
     val FallbackNeutralBackground = HitasColors.GlassFallbackSurface
     val FallbackRedBackground = HitasColors.Accent
     val FallbackBlackBackground = HitasColors.Ink
 
-    val InnerHighlightTop = Color(0xFFFFFFFF).copy(alpha = 0.65f)
-    val InnerHighlightMid = Color(0xFFFFFFFF).copy(alpha = 0.16f)
-    val InnerHighlightBottom = Color(0xFFFFFFFF).copy(alpha = 0.06f)
+    val InnerHighlightTop = Color(0xFFFFFFFF).copy(alpha = 0.94f)
+    val InnerHighlightMid = Color(0xFFFFFFFF).copy(alpha = 0.34f)
+    val InnerHighlightBottom = Color(0xFF0F172A).copy(alpha = 0.06f)
     val OuterBorderColor = HitasColors.GlassOuterBorder
 
     val TabBarHeight = 68.dp

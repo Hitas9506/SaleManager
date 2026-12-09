@@ -17,6 +17,10 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -25,9 +29,12 @@ import com.example.hitasshop.domain.PayPresets
 import com.example.hitasshop.domain.VndFormat
 import com.example.hitasshop.domain.import.MoneyParser
 import com.example.hitasshop.domain.model.PartyType
+import com.example.hitasshop.ui.components.ActionTone
+import com.example.hitasshop.ui.components.ConfirmActionDialog
 import com.example.hitasshop.ui.components.FilterChip
 import com.example.hitasshop.ui.components.HitasAlertBanner
 import com.example.hitasshop.ui.components.HitasPrimaryButton
+import com.example.hitasshop.ui.components.VndVisualTransformation
 import com.example.hitasshop.ui.theme.HitasColors
 import com.example.hitasshop.ui.theme.TabularNumberStyle
 
@@ -52,6 +59,7 @@ fun PaySheet(
     }
 
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var confirmPay by remember { mutableStateOf(false) }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -90,8 +98,9 @@ fun PaySheet(
 
             OutlinedTextField(
                 value = state.amountText,
-                onValueChange = onAmountChange,
+                onValueChange = { onAmountChange(it.filter(Char::isDigit)) },
                 label = { Text("Số tiền (đ)") },
+                visualTransformation = VndVisualTransformation,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 singleLine = true,
                 shape = RoundedCornerShape(12.dp),
@@ -111,10 +120,24 @@ fun PaySheet(
 
             HitasPrimaryButton(
                 text = if (state.saving) "Đang lưu..." else buttonLabel,
-                enabled = !state.saving,
-                onClick = onSubmit,
+                enabled = !state.saving && parsedAmount > 0L,
+                onClick = { confirmPay = true },
             )
             Spacer(Modifier.height(8.dp))
         }
+    }
+
+    if (confirmPay) {
+        ConfirmActionDialog(
+            title = "Xác nhận $verb tiền",
+            message = "Xác nhận $verb ${VndFormat.format(parsedAmount)} đ cho ${party.name}?",
+            confirmLabel = "Xác nhận $verb",
+            tone = ActionTone.PAYMENT,
+            onConfirm = {
+                confirmPay = false
+                onSubmit()
+            },
+            onDismiss = { confirmPay = false },
+        )
     }
 }

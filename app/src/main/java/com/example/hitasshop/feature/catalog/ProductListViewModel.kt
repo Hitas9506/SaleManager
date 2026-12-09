@@ -32,7 +32,7 @@ data class ProductListState(
 
 @HiltViewModel
 class ProductListViewModel @Inject constructor(
-    repo: ProductRepository,
+    private val repo: ProductRepository,
 ) : ViewModel() {
     private val query = MutableStateFlow("")
     private val category = MutableStateFlow<String?>(null)
@@ -75,5 +75,9 @@ class ProductListViewModel @Inject constructor(
 
     fun setStockFilter(s: StockFilter) {
         stock.value = s
+    }
+
+    suspend fun deleteProduct(id: String) {
+        repo.delete(id)
     }
 }

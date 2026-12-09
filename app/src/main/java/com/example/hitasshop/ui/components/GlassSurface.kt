@@ -117,12 +117,28 @@ fun GlassSurface(
         )
     }
 
+    val sheenBrush = remember(tint, enabled) {
+        when {
+            !enabled -> null
+            tint == GlassTint.Neutral -> Brush.verticalGradient(
+                0.0f to Color.White.copy(alpha = 0.42f),
+                0.45f to Color.White.copy(alpha = 0.08f),
+                1.0f to Color.Transparent,
+            )
+            else -> Brush.verticalGradient(
+                0.0f to Color.White.copy(alpha = 0.24f),
+                0.4f to Color.Transparent,
+                1.0f to Color.Transparent,
+            )
+        }
+    }
+
     val baseModifier = modifier
         .shadow(
-            elevation = 10.dp,
+            elevation = if (enabled) 10.dp else 0.dp,
             shape = shape,
             ambientColor = HitasColors.Shadow,
-            spotColor = HitasColors.Shadow,
+            spotColor = HitasColors.ShadowStrong,
         )
         .clip(shape)
         .then(
@@ -135,8 +151,21 @@ fun GlassSurface(
                 Modifier.background(backgroundColor)
             },
         )
+        .then(if (sheenBrush != null) Modifier.background(sheenBrush) else Modifier)
         .border(GlassTokens.InnerHighlightWidth, innerHighlightBrush, shape)
         .border(GlassTokens.OuterBorderWidth, GlassTokens.OuterBorderColor, shape)
 
     Box(modifier = baseModifier, content = content)
 }
+
+/**
+ * Soft cool off-white ambient canvas behind glass layers so Haze blur refracts realistic light depth.
+ */
+fun Modifier.liquidGlassBackdrop(): Modifier = this.background(
+    Brush.verticalGradient(
+        0.0f to Color(0xFFE7F0F7),
+        0.38f to HitasColors.Background,
+        0.75f to Color(0xFFEAF2F8),
+        1.0f to Color(0xFFE4EEF6),
+    ),
+)

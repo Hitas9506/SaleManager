@@ -32,9 +32,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.hitasshop.domain.VndFormat
+import com.example.hitasshop.ui.components.GlassCircleButton
 import com.example.hitasshop.ui.components.HitasAlertBanner
 import com.example.hitasshop.ui.components.HitasCard
 import com.example.hitasshop.ui.components.HitasPrimaryButton
+import com.example.hitasshop.ui.components.OutlinedPillButton
+import com.example.hitasshop.ui.components.liquidGlassBackdrop
 import com.example.hitasshop.ui.theme.HitasColors
 import kotlinx.coroutines.launch
 
@@ -57,20 +60,19 @@ fun StockImportScreen(
         modifier = Modifier
             .fillMaxSize()
             .testTag("stock_import_screen")
-            .background(HitasColors.Background)
+            .liquidGlassBackdrop()
             .statusBarsPadding()
             .navigationBarsPadding(),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 8.dp),
+                .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Quay lại")
-            }
-            Text("Nạp tồn kho ban đầu", style = MaterialTheme.typography.headlineMedium)
+            GlassCircleButton(onClick = onBack)
+            Text("Nạp tồn kho ban đầu", style = MaterialTheme.typography.headlineMedium.copy(color = HitasColors.Ink))
         }
 
         Column(
@@ -79,25 +81,32 @@ fun StockImportScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            OutlinedButton(
+            OutlinedPillButton(
+                text = "Chọn file tồn kho (.xlsx)",
                 onClick = { launcher.launch(arrayOf("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")) },
                 modifier = Modifier.fillMaxWidth(),
-            ) { Text("Chọn file .xlsx") }
+            )
 
             LazyColumn(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                item { Text("Tạo mới (${state.plan.newProducts.size})", style = MaterialTheme.typography.titleMedium) }
+                item { Text("Tạo mới (${state.plan.newProducts.size})", style = MaterialTheme.typography.titleMedium.copy(color = HitasColors.Ink)) }
                 items(state.plan.newProducts) { n ->
                     HitasCard {
-                        Text("+ ${n.product.name}: ${n.row.qtyBase} ${n.row.unitName} (${VndFormat.format(n.product.stockValue)} đ)")
+                        Text(
+                            text = "+ ${n.product.name}: ${n.row.qtyBase} ${n.row.unitName} (${VndFormat.format(n.product.stockValue)} đ)",
+                            color = HitasColors.Ink,
+                        )
                     }
                 }
-                item { Text("Cộng tồn (${state.plan.adjustments.size})", style = MaterialTheme.typography.titleMedium) }
+                item { Text("Cộng tồn (${state.plan.adjustments.size})", style = MaterialTheme.typography.titleMedium.copy(color = HitasColors.Ink)) }
                 items(state.plan.adjustments) { a ->
                     HitasCard {
-                        Text("• ${a.row.name}: +${a.deltaBase} (${VndFormat.format(a.deltaValue)} đ)")
+                        Text(
+                            text = "• ${a.row.name}: +${a.deltaBase} (${VndFormat.format(a.deltaValue)} đ)",
+                            color = HitasColors.Ink,
+                        )
                     }
                 }
                 if (state.plan.skipped.isNotEmpty()) {

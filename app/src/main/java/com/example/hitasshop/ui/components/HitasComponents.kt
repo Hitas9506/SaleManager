@@ -118,13 +118,7 @@ fun HitasCard(
             Column(modifier = Modifier.padding(contentPadding), content = content)
         }
     } else {
-        Surface(
-            modifier = cardModifier,
-            shape = shape,
-            color = HitasColors.Surface,
-            border = BorderStroke(0.5.dp, HitasColors.Border),
-            shadowElevation = 2.dp,
-        ) {
+        GlassSurface(modifier = cardModifier, shape = shape, tint = GlassTint.Neutral) {
             Column(modifier = Modifier.padding(contentPadding), content = content)
         }
     }
@@ -342,16 +336,16 @@ fun HitasPrimaryButton(
     enabled: Boolean = true,
 ) {
     val shape = RoundedCornerShape(GlassTokens.BottomActionCorner)
-    Surface(
-        onClick = onClick,
-        enabled = enabled,
+    GlassSurface(
         shape = shape,
-        color = if (enabled) HitasColors.Accent else HitasColors.SurfaceSubtle,
-        shadowElevation = if (enabled) 4.dp else 0.dp,
+        tint = GlassTint.Red,
+        enabled = enabled,
         modifier = modifier
             .fillMaxWidth()
             .height(GlassTokens.BottomActionHeight)
-            .minimumInteractiveComponentSize(),
+            .minimumInteractiveComponentSize()
+            .clip(shape)
+            .clickable(enabled = enabled, onClick = onClick),
     ) {
         Box(
             modifier = Modifier
@@ -823,7 +817,7 @@ fun SearchField(
     onValueChange: (String) -> Unit,
     placeholder: String = "Tìm tên hàng, mã...",
     modifier: Modifier = Modifier,
-    isGlass: Boolean = false,
+    isGlass: Boolean = true,
 ) {
     if (isGlass) {
         GlassSurface(
@@ -977,32 +971,29 @@ fun OutlinedPillButton(
     modifier: Modifier = Modifier,
     selected: Boolean = false,
 ) {
-    val colors = if (selected) {
-        ButtonDefaults.buttonColors(
-            containerColor = HitasColors.Ink,
-            contentColor = HitasColors.OnAccent,
-        )
-    } else {
-        ButtonDefaults.buttonColors(
-            containerColor = HitasColors.Surface,
-            contentColor = HitasColors.Ink,
-        )
-    }
-    Button(
-        onClick = onClick,
+    val shape = RoundedCornerShape(9999.dp)
+    GlassSurface(
+        shape = shape,
+        tint = if (selected) GlassTint.Black else GlassTint.Neutral,
         modifier = modifier
             .fillMaxWidth()
-            .height(48.dp),
-        shape = RoundedCornerShape(9999.dp),
-        colors = colors,
-        border = if (!selected) BorderStroke(1.dp, HitasColors.Border) else null,
+            .height(48.dp)
+            .clip(shape)
+            .clickable(onClick = onClick),
     ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelLarge.copy(
-                fontWeight = FontWeight.SemiBold,
-                color = if (selected) HitasColors.OnAccent else HitasColors.Ink,
-            ),
-        )
+        Box(
+            modifier = Modifier.fillMaxWidth().height(48.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (selected) HitasColors.OnAccent else HitasColors.Ink,
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }

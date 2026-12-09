@@ -45,12 +45,19 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.rememberModalBottomSheetState
 import com.example.hitasshop.domain.VndFormat
 import com.example.hitasshop.domain.import.ImportRow
 import com.example.hitasshop.ui.components.FilterChip
+import com.example.hitasshop.ui.components.GlassCircleButton
+import com.example.hitasshop.ui.components.GlassPillButton
 import com.example.hitasshop.ui.components.HitasAlertBanner
 import com.example.hitasshop.ui.components.HitasCard
 import com.example.hitasshop.ui.components.HitasPrimaryButton
+import com.example.hitasshop.ui.components.OutlinedPillButton
+import com.example.hitasshop.ui.components.liquidGlassBackdrop
 import com.example.hitasshop.ui.theme.HitasColors
 import kotlinx.coroutines.launch
 
@@ -78,46 +85,58 @@ fun PriceImportScreen(
         modifier = Modifier
             .fillMaxSize()
             .testTag("price_import_screen")
-            .background(HitasColors.Background)
+            .liquidGlassBackdrop()
             .statusBarsPadding()
             .navigationBarsPadding(),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 8.dp),
+                .padding(horizontal = 16.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Quay lại")
-                }
-                Text("Nạp bảng giá", style = MaterialTheme.typography.headlineMedium)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                GlassCircleButton(onClick = onBack)
+                Text("Nạp bảng giá", style = MaterialTheme.typography.headlineMedium.copy(color = HitasColors.Ink))
             }
-            TextButton(onClick = onOpenStockImport) { Text("Nạp tồn kho", color = HitasColors.Accent) }
+            GlassPillButton(
+                text = "Nạp tồn kho",
+                onClick = onOpenStockImport,
+                textColor = HitasColors.Accent,
+            )
         }
 
         Column(
             modifier = Modifier
                 .weight(1f)
                 .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 state.suppliers.forEach { sup ->
                     FilterChip(
                         text = sup.name,
                         selected = (selectedSupId.ifEmpty { state.selectedSupplierId }) == sup.id,
                         onClick = { selectedSupId = sup.id },
+                        isGlass = true,
                     )
                 }
             }
 
             HitasCard {
-                Text("Quy ước cột (0 = cột A)", style = MaterialTheme.typography.bodySmall)
+                Text(
+                    text = "Quy ước cột Excel (0 = cột A)",
+                    style = MaterialTheme.typography.titleSmall.copy(color = HitasColors.Ink),
+                )
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     ColField("Dòng TĐ", state.mapping.headerRows, Modifier.weight(1f)) {
@@ -136,12 +155,13 @@ fun PriceImportScreen(
                         viewModel.setMapping(state.mapping.copy(unitCol = it))
                     }
                 }
-                OutlinedButton(
+                OutlinedPillButton(
+                    text = "Chọn file bảng giá (.xlsx)",
                     onClick = {
                         launcher.launch(arrayOf("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
                     },
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                ) { Text("Chọn file .xlsx") }
+                    modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                )
             }
 
             if (state.rawRows.isNotEmpty()) {
@@ -219,9 +239,17 @@ fun PriceImportScreen(
     }
 
     linkingRow?.let { row ->
-        ModalBottomSheet(onDismissRequest = { linkingRow = null }, containerColor = HitasColors.Background) {
-            Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
-                Text("Nối '${row.code} - ${row.name}' với:", style = MaterialTheme.typography.titleMedium)
+        val linkSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { linkingRow = null },
+            sheetState = linkSheetState,
+            containerColor = HitasColors.Surface,
+        ) {
+            Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp)) {
+                Text(
+                    text = "Nối '${row.code} - ${row.name}' với:",
+                    style = MaterialTheme.typography.titleMedium.copy(color = HitasColors.Ink),
+                )
                 LazyColumn(modifier = Modifier.height(260.dp)) {
                     items(state.products, key = { it.id }) { p ->
                         Row(
@@ -233,7 +261,7 @@ fun PriceImportScreen(
                                 }
                                 .padding(vertical = 12.dp),
                         ) {
-                            Text(p.name, style = MaterialTheme.typography.bodyMedium)
+                            Text(p.name, style = MaterialTheme.typography.bodyMedium.copy(color = HitasColors.Ink))
                         }
                         HorizontalDivider(color = HitasColors.Border)
                     }

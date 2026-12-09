@@ -96,11 +96,8 @@ fun FourTabCameraNavBar(
             .padding(start = 16.dp, end = 16.dp, bottom = 20.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Surface(
+        GlassSurface(
             shape = RoundedCornerShape(GlassTokens.TabBarCorner),
-            color = HitasColors.Surface.copy(alpha = 0.96f),
-            border = BorderStroke(0.5.dp, HitasColors.Border),
-            shadowElevation = 8.dp,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(GlassTokens.TabBarHeight),
@@ -169,7 +166,7 @@ private fun FourTabItem(
     modifier: Modifier = Modifier,
 ) {
     val shape = RoundedCornerShape(GlassTokens.TabItemCorner)
-    val contentColor = if (selected) HitasColors.Accent else HitasColors.InkMuted
+    val contentColor = if (selected) HitasColors.Accent else HitasColors.Ink
     val bgColor = if (selected) HitasColors.AccentTint else Color.Transparent
 
     Column(

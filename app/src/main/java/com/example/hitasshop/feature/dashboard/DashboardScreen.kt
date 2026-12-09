@@ -24,20 +24,28 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -46,16 +54,26 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.hitasshop.domain.Quantities
 import com.example.hitasshop.domain.VndFormat
+import com.example.hitasshop.domain.model.SaleInvoice
+import com.example.hitasshop.feature.common.HiddenItemsPrefs
 import com.example.hitasshop.feature.parties.PartiesViewModel
+import com.example.hitasshop.feature.settings.LocalOpenSettings
+import com.example.hitasshop.ui.components.ActionTone
+import com.example.hitasshop.ui.components.ConfirmActionDialog
 import com.example.hitasshop.ui.components.GalleryLineVector
+import com.example.hitasshop.ui.components.GlassCircleButton
+import com.example.hitasshop.ui.components.GlassSurface
 import com.example.hitasshop.ui.components.HitasAlertBanner
 import com.example.hitasshop.ui.components.HitasCard
 import com.example.hitasshop.ui.components.LocalHazeState
 import com.example.hitasshop.ui.components.StatusDot
+import com.example.hitasshop.ui.components.SwipeDeleteRow
+import com.example.hitasshop.ui.components.showUndoSnackbar
 import com.example.hitasshop.ui.theme.GlassTokens
 import com.example.hitasshop.ui.theme.HitasColors
 import com.example.hitasshop.ui.theme.TabularNumberStyle
 import dev.chrisbanes.haze.hazeSource
+import kotlinx.coroutines.launch
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
@@ -80,13 +98,25 @@ fun DashboardScreen(
     val totalReceivable by partiesViewModel.totalReceivable.collectAsState()
     val totalPayable by partiesViewModel.totalPayable.collectAsState()
 
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val onOpenSettings = LocalOpenSettings.current
+    var hiddenInvoices by remember {
+        mutableStateOf(HiddenItemsPrefs.load(context, HiddenItemsPrefs.KEY_INVOICES))
+    }
+    var confirmDeleteInvoice by remember { mutableStateOf<SaleInvoice?>(null) }
+    val visibleSales = remember(recentSales, hiddenInvoices) {
+        recentSales.filter { it.number !in hiddenInvoices }
+    }
+
     val hazeState = LocalHazeState.current
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
+    Box(modifier = Modifier.fillMaxSize()) {
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(HitasColors.Background)
             .then(if (hazeState != null) Modifier.hazeSource(hazeState) else Modifier)
             .statusBarsPadding(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = navBottom + 168.dp),
@@ -99,11 +129,21 @@ fun DashboardScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column {
-                    Text(viewModel.dateLabel, style = MaterialTheme.typography.bodySmall, color = HitasColors.InkMuted)
-                    Text("Tổng quan", style = MaterialTheme.typography.headlineLarge)
+                    Text(viewModel.dateLabel, style = MaterialTheme.typography.bodySmall, color = HitasColors.Ink)
+                    Text("Tổng quan", style = MaterialTheme.typography.headlineLarge, color = HitasColors.Ink)
                 }
-                TextButton(onClick = onSignOut) {
-                    Text("Đăng xuất", color = HitasColors.InkMuted, fontWeight = FontWeight.Medium)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    GlassCircleButton(
+                        onClick = onOpenSettings,
+                        icon = Icons.Default.Settings,
+                        contentDescription = "Cài đặt chuyển khoản",
+                    )
+                    TextButton(onClick = onSignOut) {
+                        Text("Đăng xuất", color = HitasColors.Ink, fontWeight = FontWeight.Medium)
+                    }
                 }
             }
         }
@@ -234,67 +274,104 @@ fun DashboardScreen(
         }
 
         item {
-            if (recentSales.isEmpty()) {
+            if (visibleSales.isEmpty()) {
                 HitasCard {
-                    Text("Chưa có hóa đơn nào hôm nay", style = MaterialTheme.typography.bodyMedium, color = HitasColors.InkMuted)
+                    Text("Chưa có hóa đơn nào hôm nay", style = MaterialTheme.typography.bodyMedium, color = HitasColors.Ink)
                 }
             } else {
-                HitasCard(contentPadding = PaddingValues(0.dp)) {
-                    recentSales.forEachIndexed { idx, inv ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onOpenInvoice(inv.number) }
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    visibleSales.forEach { inv ->
+                        SwipeDeleteRow(
+                            onRequestDelete = { confirmDeleteInvoice = inv },
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = inv.customerName,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Spacer(Modifier.height(3.dp))
-                                val summary = inv.lines.joinToString(", ") { it.productName }
+                            HitasCard(
+                                onClick = { onOpenInvoice(inv.number) },
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+                            ) {
                                 Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
-                                    StatusDot(
-                                        color = if (inv.debt > 0L) HitasColors.Accent else HitasColors.Positive,
-                                        size = 6.dp,
-                                    )
-                                    if (inv.debt > 0L) {
+                                    Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            text = "${timeFmt.format(inv.createdAt)} · Còn nợ ${VndFormat.format(inv.debt)} đ",
-                                            style = MaterialTheme.typography.bodySmall.copy(color = HitasColors.Accent),
-                                        )
-                                    } else {
-                                        Text(
-                                            text = "${timeFmt.format(inv.createdAt)} · $summary",
-                                            style = MaterialTheme.typography.bodySmall,
+                                            text = inv.customerName,
+                                            style = MaterialTheme.typography.titleMedium.copy(color = HitasColors.Ink),
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
+                                        Spacer(Modifier.height(3.dp))
+                                        val summary = inv.lines.joinToString(", ") { it.productName }
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        ) {
+                                            StatusDot(
+                                                color = if (inv.debt > 0L) HitasColors.Accent else HitasColors.Positive,
+                                                size = 6.dp,
+                                            )
+                                            if (inv.debt > 0L) {
+                                                Text(
+                                                    text = "${timeFmt.format(inv.createdAt)} · Còn nợ ${VndFormat.format(inv.debt)} đ",
+                                                    style = MaterialTheme.typography.bodySmall.copy(color = HitasColors.Accent),
+                                                )
+                                            } else {
+                                                Text(
+                                                    text = "${timeFmt.format(inv.createdAt)} · $summary",
+                                                    style = MaterialTheme.typography.bodySmall.copy(color = HitasColors.Ink),
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            }
+                                        }
                                     }
+                                    Text(
+                                        text = "${VndFormat.format(inv.total)} đ",
+                                        style = TabularNumberStyle.copy(
+                                            fontWeight = FontWeight.Bold,
+                                            color = HitasColors.Ink,
+                                        ),
+                                        textAlign = TextAlign.End,
+                                        modifier = Modifier.padding(start = 12.dp),
+                                    )
                                 }
                             }
-                            Text(
-                                text = "${VndFormat.format(inv.total)} đ",
-                                style = TabularNumberStyle.copy(fontWeight = FontWeight.Bold),
-                                textAlign = TextAlign.End,
-                                modifier = Modifier.padding(start = 12.dp),
-                            )
-                        }
-                        if (idx < recentSales.lastIndex) {
-                            HorizontalDivider(color = HitasColors.Border, thickness = 0.5.dp)
                         }
                     }
                 }
             }
         }
+    }
+
+    SnackbarHost(
+        hostState = snackbarHostState,
+        modifier = Modifier
+            .align(Alignment.BottomCenter)
+            .padding(bottom = navBottom + 100.dp, start = 16.dp, end = 16.dp),
+    )
+    }
+
+    confirmDeleteInvoice?.let { inv ->
+        ConfirmActionDialog(
+            title = "Xóa hóa đơn khỏi danh sách?",
+            message = "Xóa hóa đơn ${inv.number} (${VndFormat.format(inv.total)} đ) khỏi lịch sử hiển thị? Bạn có 5 giây để hoàn tác.",
+            confirmLabel = "Xóa hóa đơn",
+            tone = ActionTone.DELETE,
+            onConfirm = {
+                confirmDeleteInvoice = null
+                hiddenInvoices = HiddenItemsPrefs.hide(context, HiddenItemsPrefs.KEY_INVOICES, inv.number)
+                scope.launch {
+                    showUndoSnackbar(
+                        snackbarHostState = snackbarHostState,
+                        message = "Đã xóa hóa đơn ${inv.number}",
+                        onUndo = {
+                            hiddenInvoices = HiddenItemsPrefs.unhide(context, HiddenItemsPrefs.KEY_INVOICES, inv.number)
+                        },
+                    )
+                }
+            },
+            onDismiss = { confirmDeleteInvoice = null },
+        )
     }
 }
 
@@ -307,13 +384,11 @@ private fun QuickActionCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
-        onClick = onClick,
-        modifier = modifier.height(84.dp),
+    GlassSurface(
+        modifier = modifier
+            .height(84.dp)
+            .clickable(onClick = onClick),
         shape = RoundedCornerShape(20.dp),
-        color = HitasColors.Surface,
-        border = BorderStroke(0.5.dp, HitasColors.Border),
-        shadowElevation = 2.dp,
     ) {
         Row(
             modifier = Modifier
@@ -331,8 +406,8 @@ private fun QuickActionCard(
                 Icon(icon, contentDescription = null, tint = HitasColors.Ink, modifier = Modifier.size(20.dp))
             }
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(label, style = MaterialTheme.typography.titleMedium, maxLines = 1)
-                Text(sublabel, style = MaterialTheme.typography.bodySmall, color = HitasColors.InkMuted, maxLines = 1)
+                Text(label, style = MaterialTheme.typography.titleMedium.copy(color = HitasColors.Ink), maxLines = 1)
+                Text(sublabel, style = MaterialTheme.typography.bodySmall.copy(color = HitasColors.Ink), maxLines = 1)
             }
         }
     }

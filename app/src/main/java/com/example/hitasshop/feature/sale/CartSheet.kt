@@ -24,6 +24,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -32,10 +34,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -46,11 +50,21 @@ import com.example.hitasshop.domain.SaleOutcome
 import com.example.hitasshop.domain.SaleWarning
 import com.example.hitasshop.domain.VndFormat
 import com.example.hitasshop.domain.model.PriceTier
+import com.example.hitasshop.feature.settings.BankSettingsPrefs
+import com.example.hitasshop.feature.settings.LocalOpenSettings
+import com.example.hitasshop.ui.components.ActionTone
+import com.example.hitasshop.ui.components.ConfirmActionDialog
 import com.example.hitasshop.ui.components.HitasAlertBanner
 import com.example.hitasshop.ui.components.HitasCard
 import com.example.hitasshop.ui.components.HitasPrimaryButton
+import com.example.hitasshop.ui.components.PaymentMethodDialog
+import com.example.hitasshop.ui.components.SwipeDeleteRow
+import com.example.hitasshop.ui.components.TransferQrDialog
+import com.example.hitasshop.ui.components.VndVisualTransformation
+import com.example.hitasshop.ui.components.showUndoSnackbar
 import com.example.hitasshop.ui.theme.HitasColors
 import com.example.hitasshop.ui.theme.TabularNumberStyle
+import kotlinx.coroutines.launch
 import java.math.BigDecimal
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -64,9 +78,18 @@ fun CartSheet(
     onCredit: (Boolean) -> Unit,
     onSubmit: () -> Unit,
     onClose: () -> Unit,
+    onOpenSettings: () -> Unit = LocalOpenSettings.current,
+    onRemoveLine: (Int) -> Unit = {},
+    onRestoreLine: (SaleUiLine) -> Unit = {},
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
     var editingPriceIndex by remember { mutableStateOf<Int?>(null) }
     var overrideText by remember { mutableStateOf("") }
+    var showPaymentDialog by remember { mutableStateOf(false) }
+    var showTransferQr by remember { mutableStateOf(false) }
+    var confirmDeleteLine by remember { mutableStateOf<Pair<Int, SaleUiLine>?>(null) }
 
     val belowCostIds = (state.preview as? SaleOutcome.Ok)
         ?.warnings
@@ -114,6 +137,9 @@ fun CartSheet(
             ) {
                 itemsIndexed(state.lines) { idx, line ->
                     val belowCost = line.productId in belowCostIds
+                    SwipeDeleteRow(
+                        onRequestDelete = { confirmDeleteLine = idx to line },
+                    ) {
                     HitasCard {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -205,14 +231,17 @@ fun CartSheet(
                             }
                         }
                     }
+                    }
                 }
             }
 
             Text(
-                text = "Chạm vào ô đơn giá để điều chỉnh trực tiếp giá từng món",
+                text = "Chạm vào đơn giá để sửa · Gạt trái món hàng để xóa",
                 style = MaterialTheme.typography.bodySmall,
-                color = HitasColors.InkMuted,
+                color = HitasColors.Ink,
             )
+
+            SnackbarHost(hostState = snackbarHostState)
 
             if (state.preview is SaleOutcome.Rejected) {
                 HitasAlertBanner(text = SaleErrorText.of(state.preview.error, productMap))
@@ -220,9 +249,9 @@ fun CartSheet(
             state.error?.let { HitasAlertBanner(text = it) }
 
             HitasPrimaryButton(
-                text = "Bán · ${VndFormat.format(state.total)}đ",
+                text = "Bán · ${VndFormat.format(state.total)} đ",
                 enabled = state.preview is SaleOutcome.Ok,
-                onClick = onSubmit,
+                onClick = { showPaymentDialog = true },
                 modifier = Modifier
                     .testTag("submit_sale")
                     .padding(bottom = 12.dp),
@@ -230,16 +259,72 @@ fun CartSheet(
         }
     }
 
+    if (showPaymentDialog) {
+        PaymentMethodDialog(
+            total = state.total,
+            onCashConfirm = {
+                showPaymentDialog = false
+                onSubmit()
+            },
+            onTransferClick = {
+                showPaymentDialog = false
+                showTransferQr = true
+            },
+            onDismiss = { showPaymentDialog = false },
+        )
+    }
+
+    if (showTransferQr) {
+        val bankInfo = remember(showTransferQr) { BankSettingsPrefs.load(context) }
+        TransferQrDialog(
+            bank = bankInfo,
+            total = state.total,
+            note = "Thanh toan HitasShop",
+            onOpenSettings = {
+                showTransferQr = false
+                onClose()
+                onOpenSettings()
+            },
+            onConfirmPaid = {
+                showTransferQr = false
+                onSubmit()
+            },
+            onDismiss = { showTransferQr = false },
+        )
+    }
+
+    confirmDeleteLine?.let { (idx, line) ->
+        ConfirmActionDialog(
+            title = "Xóa món hàng khỏi giỏ?",
+            message = "Xóa \"${line.productName}\" khỏi hóa đơn này? Bạn có 5 giây để hoàn tác.",
+            confirmLabel = "Xóa món",
+            tone = ActionTone.DELETE,
+            onConfirm = {
+                confirmDeleteLine = null
+                onRemoveLine(idx)
+                scope.launch {
+                    showUndoSnackbar(
+                        snackbarHostState = snackbarHostState,
+                        message = "Đã xóa \"${line.productName}\"",
+                        onUndo = { onRestoreLine(line) },
+                    )
+                }
+            },
+            onDismiss = { confirmDeleteLine = null },
+        )
+    }
+
     editingPriceIndex?.let { idx ->
         AlertDialog(
             onDismissRequest = { editingPriceIndex = null },
             containerColor = HitasColors.Surface,
-            title = { Text("Điều chỉnh giá") },
+            title = { Text("Điều chỉnh giá", color = HitasColors.Ink) },
             text = {
                 OutlinedTextField(
                     value = overrideText,
-                    onValueChange = { overrideText = it },
+                    onValueChange = { overrideText = it.filter(Char::isDigit) },
                     label = { Text("Đơn giá mới (đ)") },
+                    visualTransformation = VndVisualTransformation,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),

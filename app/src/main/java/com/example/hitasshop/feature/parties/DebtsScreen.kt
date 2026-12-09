@@ -48,6 +48,8 @@ import com.example.hitasshop.domain.model.PartyType
 import com.example.hitasshop.domain.model.PriceTier
 import com.example.hitasshop.ui.components.CategorySwatch
 import com.example.hitasshop.ui.components.FilterChip
+import com.example.hitasshop.ui.components.GlassPillButton
+import com.example.hitasshop.ui.components.GlassSurface
 import com.example.hitasshop.ui.components.HitasAlertBanner
 import com.example.hitasshop.ui.components.HitasCard
 import com.example.hitasshop.ui.components.LocalHazeState
@@ -85,7 +87,6 @@ fun DebtsScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(HitasColors.Background)
             .then(if (hazeState != null) Modifier.hazeSource(hazeState) else Modifier)
             .statusBarsPadding(),
     ) {
@@ -101,7 +102,8 @@ fun DebtsScreen(
                 style = MaterialTheme.typography.headlineLarge,
                 color = HitasColors.Ink,
             )
-            OutlinedButton(
+            GlassPillButton(
+                text = quickAddLabel,
                 onClick = {
                     infoMessage = null
                     quickAddType = if (state.segment == PartySegment.CUSTOMERS) {
@@ -110,22 +112,17 @@ fun DebtsScreen(
                         PartyType.SUPPLIER
                     }
                 },
-                shape = RoundedCornerShape(20.dp),
+                textColor = HitasColors.Accent,
                 modifier = Modifier.testTag("quick_add_party"),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = HitasColors.Accent),
-            ) {
-                Text(quickAddLabel, fontWeight = FontWeight.SemiBold)
-            }
+            )
         }
 
-        Surface(
+        GlassSurface(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
                 .height(48.dp),
             shape = RoundedCornerShape(24.dp),
-            color = HitasColors.SurfaceMuted,
-            border = BorderStroke(0.5.dp, HitasColors.Border),
         ) {
             Row(
                 modifier = Modifier
@@ -155,7 +152,7 @@ fun DebtsScreen(
                                 text = label,
                                 style = MaterialTheme.typography.bodyMedium.copy(
                                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                    color = if (selected) HitasColors.Accent else HitasColors.InkMuted,
+                                    color = if (selected) HitasColors.Accent else HitasColors.Ink,
                                 ),
                             )
                         }

@@ -38,13 +38,19 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.hitasshop.domain.VndFormat
+import com.example.hitasshop.domain.catalog.DefaultCategories
 import com.example.hitasshop.domain.catalog.UnitTemplate
 import com.example.hitasshop.domain.model.PriceKind
 import com.example.hitasshop.domain.model.PriceTier
+import com.example.hitasshop.ui.components.CategorySelector
 import com.example.hitasshop.ui.components.FilterChip
+import com.example.hitasshop.ui.components.GlassCircleButton
 import com.example.hitasshop.ui.components.HitasAlertBanner
 import com.example.hitasshop.ui.components.HitasCard
 import com.example.hitasshop.ui.components.HitasPrimaryButton
+import com.example.hitasshop.ui.components.OutlinedPillButton
+import com.example.hitasshop.ui.components.VndVisualTransformation
+import com.example.hitasshop.ui.components.liquidGlassBackdrop
 import com.example.hitasshop.ui.theme.HitasColors
 import kotlinx.coroutines.launch
 
@@ -66,21 +72,20 @@ fun ProductEditScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(HitasColors.Background)
+            .liquidGlassBackdrop()
             .statusBarsPadding(),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 8.dp),
+                .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Quay lại")
-            }
+            GlassCircleButton(onClick = onBack)
             Text(
                 text = if (state.id.isEmpty()) "Thêm hàng" else "Sửa hàng",
-                style = MaterialTheme.typography.headlineMedium,
+                style = MaterialTheme.typography.headlineMedium.copy(color = HitasColors.Ink),
             )
         }
 
@@ -101,13 +106,10 @@ fun ProductEditScreen(
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.fillMaxWidth(),
             )
-            OutlinedTextField(
-                value = state.category,
-                onValueChange = viewModel::setCategory,
-                label = { Text("Nhóm hàng") },
-                supportingText = { Text("Ví dụ: điện, nước, phụ kiện") },
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.fillMaxWidth(),
+            CategorySelector(
+                selected = state.category.ifBlank { DefaultCategories.DEFAULT },
+                onSelect = viewModel::setCategory,
+                label = "Danh mục hàng",
             )
 
             HitasCard {
@@ -132,14 +134,18 @@ fun ProductEditScreen(
                             modifier = Modifier.weight(0.8f),
                         )
                     }
-                    OutlinedButton(onClick = {
-                        val f = unitFactor.trim().toLongOrNull() ?: 0L
-                        if (unitName.isNotBlank() && f >= 1L) {
-                            viewModel.addUnit(unitName, f)
-                            unitName = ""
-                            unitFactor = "1"
-                        }
-                    }, modifier = Modifier.fillMaxWidth()) { Text("Thêm đơn vị") }
+                    OutlinedPillButton(
+                        text = "Thêm đơn vị",
+                        onClick = {
+                            val f = unitFactor.trim().toLongOrNull() ?: 0L
+                            if (unitName.isNotBlank() && f >= 1L) {
+                                viewModel.addUnit(unitName, f)
+                                unitName = ""
+                                unitFactor = "1"
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
                 Spacer(Modifier.height(8.dp))
                 state.units.forEach { u ->
@@ -154,10 +160,10 @@ fun ProductEditScreen(
                                 text = "ĐV nhập",
                                 selected = state.purchaseUnitId == u.id,
                                 onClick = { viewModel.setPurchaseUnit(u.id) },
-                                isGlass = false,
+                                isGlass = true,
                             )
                             TextButton(onClick = { viewModel.removeUnit(u.id) }) {
-                                Text("Xóa", color = HitasColors.Accent)
+                                Text("Xóa", color = HitasColors.Danger)
                             }
                         }
                     }
@@ -212,22 +218,27 @@ fun ProductEditScreen(
                         )
                     }
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Giá trị áp dụng", style = MaterialTheme.typography.labelLarge, color = HitasColors.InkMuted)
+                        Text("Giá trị áp dụng", style = MaterialTheme.typography.labelLarge, color = HitasColors.Ink)
                         OutlinedTextField(
                             value = priceValue,
-                            onValueChange = { priceValue = it },
-                            label = { Text("Giá trị") },
+                            onValueChange = { priceValue = it.filter(Char::isDigit) },
+                            label = { Text(if (selectedKind == PriceKind.FIXED) "Giá trị (đ)" else "Phần trăm (bp)") },
+                            visualTransformation = if (selectedKind == PriceKind.FIXED) VndVisualTransformation else androidx.compose.ui.text.input.VisualTransformation.None,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.fillMaxWidth(),
                         )
-                        OutlinedButton(onClick = {
-                            val v = priceValue.trim().toLongOrNull() ?: 0L
-                            if (v > 0L) {
-                                viewModel.setPrice(activeUnit.id, selectedTier, selectedKind, v)
-                                priceValue = ""
-                            }
-                        }, modifier = Modifier.fillMaxWidth()) { Text("Đặt giá") }
+                        OutlinedPillButton(
+                            text = "Đặt giá",
+                            onClick = {
+                                val v = priceValue.trim().toLongOrNull() ?: 0L
+                                if (v > 0L) {
+                                    viewModel.setPrice(activeUnit.id, selectedTier, selectedKind, v)
+                                    priceValue = ""
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                     }
                     Spacer(Modifier.height(6.dp))
                     state.prices.forEach { r ->

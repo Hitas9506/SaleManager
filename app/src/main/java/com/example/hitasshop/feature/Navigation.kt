@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -35,12 +36,15 @@ import com.example.hitasshop.feature.parties.PartyDetailScreen
 import com.example.hitasshop.feature.parties.SupplierEditScreen
 import com.example.hitasshop.feature.purchase.PurchaseScreen
 import com.example.hitasshop.feature.sale.SaleScreen
+import com.example.hitasshop.feature.settings.LocalOpenSettings
+import com.example.hitasshop.feature.settings.SettingsScreen
 import com.example.hitasshop.feature.slip.PendingCartHostViewModel
 import com.example.hitasshop.feature.slip.PendingSaleLines
 import com.example.hitasshop.feature.slip.SlipScanScreen
 import com.example.hitasshop.ui.components.FourTabCameraNavBar
 import com.example.hitasshop.ui.components.FourTabs
 import com.example.hitasshop.ui.components.ProvideGlassEnvironment
+import com.example.hitasshop.ui.components.liquidGlassBackdrop
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -167,12 +171,16 @@ internal fun StoreNavigationShell(
     }
 
     ProvideGlassEnvironment(hazeState = hazeState) {
-        Box(modifier = Modifier.fillMaxSize()) {
+        CompositionLocalProvider(LocalOpenSettings provides { navController.navigate("settings") }) {
+            Box(modifier = Modifier.fillMaxSize().liquidGlassBackdrop()) {
             NavHost(
                 navController = navController,
                 startDestination = "overview",
                 modifier = Modifier.fillMaxSize(),
             ) {
+                composable("settings") {
+                    SettingsScreen(onBack = { navController.popBackStack() })
+                }
                 composable("assistant") {
                     AssistantScreen(
                         onBack = { navController.popBackStack() },
@@ -300,6 +308,7 @@ internal fun StoreNavigationShell(
                     modifier = Modifier.align(Alignment.BottomCenter),
                 )
             }
+        }
         }
     }
 }

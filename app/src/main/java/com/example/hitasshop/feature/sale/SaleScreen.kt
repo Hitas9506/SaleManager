@@ -44,6 +44,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.example.hitasshop.domain.SaleDraftLine
 import com.example.hitasshop.domain.VndFormat
 import com.example.hitasshop.domain.catalog.StockFilter
 import com.example.hitasshop.feature.purchase.SubmitResult
@@ -53,6 +54,7 @@ import com.example.hitasshop.ui.components.CatalogFilterSheet
 import com.example.hitasshop.ui.components.FilterActionButton
 import com.example.hitasshop.ui.components.HitasCard
 import com.example.hitasshop.ui.components.LocalHazeState
+import com.example.hitasshop.ui.components.OutlinedPillButton
 import com.example.hitasshop.ui.components.SearchField
 import com.example.hitasshop.ui.theme.HitasColors
 import dev.chrisbanes.haze.hazeSource
@@ -95,9 +97,7 @@ fun SaleScreen(
     val activeFilters = listOfNotNull(state.category)
 
     Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(HitasColors.Background),
+        modifier = Modifier.fillMaxSize(),
     ) {
         Column(
             modifier = Modifier
@@ -208,9 +208,10 @@ fun SaleScreen(
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = HitasColors.InkMuted,
                                 )
-                                OutlinedButton(onClick = onAddProduct) {
-                                    Text("Thêm hàng", color = HitasColors.Accent)
-                                }
+                                OutlinedPillButton(
+                                    text = "Thêm hàng",
+                                    onClick = onAddProduct,
+                                )
                             }
                         }
                     }
@@ -239,7 +240,7 @@ fun SaleScreen(
 
         CartBar(
             lineCount = state.lineCount,
-            totalText = "${VndFormat.format(state.total)}đ",
+            totalText = "${VndFormat.format(state.total)} đ",
             onOpen = { cartOpen = true },
             subtitle = "Khách ${tierLabel(state.tier).lowercase()}",
             actionLabel = "Thanh toán",
@@ -281,6 +282,19 @@ fun SaleScreen(
                 }
             },
             onClose = { cartOpen = false },
+            onRemoveLine = viewModel::removeLine,
+            onRestoreLine = { line ->
+                viewModel.loadLines(
+                    listOf(
+                        SaleDraftLine(
+                            productId = line.productId,
+                            unitId = line.unitId,
+                            qtyBase = line.qtyBase,
+                            overrideUnitPrice = if (line.isOverridden) line.unitPrice else null,
+                        )
+                    )
+                )
+            },
         )
     }
 }

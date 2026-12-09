@@ -64,6 +64,11 @@ class InMemoryStore :
         return id
     }
 
+    override suspend fun delete(id: String) {
+        if (id.isBlank()) return
+        products.update { it - id }
+    }
+
     override suspend fun updateDetails(product: Product) {
         if (product.id.isBlank()) return
         products.update { map ->

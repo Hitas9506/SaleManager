@@ -36,11 +36,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.example.hitasshop.domain.catalog.DefaultCategories
 import com.example.hitasshop.domain.catalog.UnitTemplate
 import com.example.hitasshop.domain.model.PriceTier
+import com.example.hitasshop.ui.components.CategorySelector
 import com.example.hitasshop.ui.components.FilterChip
 import com.example.hitasshop.ui.components.HitasAlertBanner
 import com.example.hitasshop.ui.components.HitasPrimaryButton
+import com.example.hitasshop.ui.components.VndVisualTransformation
 import com.example.hitasshop.ui.theme.HitasColors
 import kotlinx.coroutines.launch
 
@@ -87,6 +90,9 @@ fun ProductQuickAddForm(
         if (state.selectedTemplate == null && state.units.isEmpty()) {
             viewModel.applyTemplate(UnitTemplate.PIECE)
         }
+        if (state.category.isBlank()) {
+            viewModel.setCategory(DefaultCategories.DEFAULT)
+        }
     }
 
     val priceUnitName = state.units.find { it.id == state.priceUnitId }?.name
@@ -118,7 +124,13 @@ fun ProductQuickAddForm(
             modifier = Modifier.fillMaxWidth().testTag("quick_add_name"),
         )
 
-        Text("Mẫu đơn vị", style = MaterialTheme.typography.labelLarge, color = HitasColors.InkMuted)
+        CategorySelector(
+            selected = state.category.ifBlank { DefaultCategories.DEFAULT },
+            onSelect = viewModel::setCategory,
+            label = "Danh mục",
+        )
+
+        Text("Mẫu đơn vị", style = MaterialTheme.typography.labelLarge, color = HitasColors.Ink)
         Row(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -128,17 +140,18 @@ fun ProductQuickAddForm(
                     text = tpl.label,
                     selected = state.selectedTemplate == tpl,
                     onClick = { viewModel.applyTemplate(tpl) },
-                    isGlass = false,
+                    isGlass = true,
                 )
             }
         }
 
         OutlinedTextField(
             value = state.retailPriceText,
-            onValueChange = viewModel::setRetailPrice,
-            label = { Text("Giá lẻ / $priceUnitName") },
+            onValueChange = { viewModel.setRetailPrice(it.filter(Char::isDigit)) },
+            label = { Text("Giá lẻ / $priceUnitName (đ)") },
             isError = state.priceError != null,
-            supportingText = state.priceError?.let { msg -> { Text(msg, color = HitasColors.Accent) } },
+            supportingText = state.priceError?.let { msg -> { Text(msg, color = HitasColors.Danger) } },
+            visualTransformation = VndVisualTransformation,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             shape = RoundedCornerShape(14.dp),
             modifier = Modifier.fillMaxWidth().testTag("quick_add_price"),

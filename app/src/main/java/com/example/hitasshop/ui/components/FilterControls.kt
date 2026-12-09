@@ -38,9 +38,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.hitasshop.domain.catalog.DefaultCategories
 import com.example.hitasshop.domain.catalog.StockFilter
+import com.example.hitasshop.ui.theme.GlassTint
 import com.example.hitasshop.ui.theme.GlassTokens
 import com.example.hitasshop.ui.theme.HitasColors
+import androidx.compose.foundation.clickable
 
 val FilterLineVector: ImageVector by lazy {
     ImageVector.Builder("HitasFilterLineVector", 24.dp, 24.dp, 24f, 24f)
@@ -67,30 +70,31 @@ fun FilterActionButton(
     modifier: Modifier = Modifier,
 ) {
     val active = activeCount > 0
-    Surface(
-        onClick = onClick,
+    GlassSurface(
+        modifier = modifier
+            .height(GlassTokens.SearchHeight)
+            .clickable(onClick = onClick),
         shape = RoundedCornerShape(GlassTokens.SearchCorner),
-        color = if (active) HitasColors.AccentTint else HitasColors.Surface,
-        border = BorderStroke(if (active) 1.dp else 0.5.dp, if (active) HitasColors.Accent else HitasColors.Border),
-        shadowElevation = 2.dp,
-        modifier = modifier.height(GlassTokens.SearchHeight),
+        tint = if (active) GlassTint.Red else GlassTint.Neutral,
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 14.dp),
+            modifier = Modifier
+                .height(GlassTokens.SearchHeight)
+                .padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Icon(
                 imageVector = FilterLineVector,
                 contentDescription = null,
-                tint = if (active) HitasColors.OnAccentTint else HitasColors.Ink,
+                tint = if (active) HitasColors.OnAccent else HitasColors.Ink,
                 modifier = Modifier.size(18.dp),
             )
             Text(
                 text = "Lọc",
                 style = MaterialTheme.typography.bodyMedium.copy(
                     fontWeight = FontWeight.SemiBold,
-                    color = if (active) HitasColors.OnAccentTint else HitasColors.Ink,
+                    color = if (active) HitasColors.OnAccent else HitasColors.Ink,
                 ),
                 maxLines = 1,
                 softWrap = false,
@@ -100,12 +104,12 @@ fun FilterActionButton(
                     modifier = Modifier
                         .size(20.dp)
                         .clip(CircleShape)
-                        .background(HitasColors.Accent),
+                        .background(HitasColors.OnAccent),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         text = activeCount.toString(),
-                        color = HitasColors.OnAccent,
+                        color = HitasColors.Accent,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                     )
@@ -200,7 +204,7 @@ fun CatalogFilterSheet(
 
             if (showStockFilter) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Trạng thái tồn kho", style = MaterialTheme.typography.titleMedium, color = HitasColors.InkMuted)
+                    Text("Trạng thái tồn kho", style = MaterialTheme.typography.titleMedium, color = HitasColors.Ink)
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -210,16 +214,17 @@ fun CatalogFilterSheet(
                                 text = stockFilterLabel(sf),
                                 selected = selectedStock == sf,
                                 onClick = { onSelectStock(sf) },
-                                isGlass = false,
+                                isGlass = true,
                             )
                         }
                     }
                 }
             }
 
-            if (categories.isNotEmpty()) {
+            val mergedCategories = DefaultCategories.merge(categories)
+            if (mergedCategories.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Danh mục", style = MaterialTheme.typography.titleMedium, color = HitasColors.InkMuted)
+                    Text("Danh mục", style = MaterialTheme.typography.titleMedium, color = HitasColors.Ink)
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -228,14 +233,14 @@ fun CatalogFilterSheet(
                             text = "Tất cả",
                             selected = selectedCategory == null,
                             onClick = { onSelectCategory(null) },
-                            isGlass = false,
+                            isGlass = true,
                         )
-                        categories.forEach { cat ->
+                        mergedCategories.forEach { cat ->
                             FilterChip(
                                 text = cat,
                                 selected = selectedCategory == cat,
                                 onClick = { onSelectCategory(if (selectedCategory == cat) null else cat) },
-                                isGlass = false,
+                                isGlass = true,
                             )
                         }
                     }

@@ -83,6 +83,11 @@ class FirestoreProductRepository @Inject constructor(
         col.document(product.id).update(product.toDetailsMap()).await()
     }
 
+    override suspend fun delete(id: String) {
+        if (id.isBlank()) return
+        col.document(id).delete().await()
+    }
+
     override suspend fun createMissing(products: List<Product>): Int {
         if (products.isEmpty()) return 0
         var totalAdded = 0
