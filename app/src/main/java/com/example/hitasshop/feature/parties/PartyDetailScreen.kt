@@ -46,6 +46,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun PartyDetailScreen(
     onBack: () -> Unit,
+    onOpenPriceImport: (() -> Unit)? = null,
     viewModel: PartyDetailViewModel = hiltViewModel(),
 ) {
     val history by viewModel.history.collectAsState()
@@ -97,6 +98,14 @@ fun PartyDetailScreen(
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                 )
+            }
+            if (viewModel.type == com.example.hitasshop.domain.model.PartyType.SUPPLIER && onOpenPriceImport != null) {
+                androidx.compose.material3.OutlinedButton(
+                    onClick = onOpenPriceImport,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("Nhập bảng giá Excel từ nhà cung cấp này")
+                }
             }
             okMsg?.let { Text(it, color = HitasColors.Positive, fontWeight = FontWeight.SemiBold) }
             errMsg?.let { HitasAlertBanner(text = it) }

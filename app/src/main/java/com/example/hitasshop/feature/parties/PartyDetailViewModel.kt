@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.hitasshop.domain.LedgerResult
+import com.example.hitasshop.domain.PayPresets
 import com.example.hitasshop.domain.model.PartyType
 import com.example.hitasshop.domain.model.Payment
 import com.example.hitasshop.domain.repo.PaymentRepository
@@ -43,6 +44,8 @@ class PartyDetailViewModel(
     val history: StateFlow<List<Payment>> = payments.observeFor(partyId)
         .map { list -> list.sortedByDescending { it.createdAt } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun presets(balance: Long): List<Long> = PayPresets.options(balance)
 
     suspend fun pay(amountText: String, note: String): LedgerResult {
         if (submitting) throw IllegalStateException("Đang ghi nhận phiếu")
