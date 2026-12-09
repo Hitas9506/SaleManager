@@ -1,53 +1,49 @@
 package com.example.hitasshop.feature
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.example.hitasshop.ui.components.ProvideGlassEnvironment
-import dev.chrisbanes.haze.HazeState
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.ViewModel
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.example.hitasshop.data.firestore.StarterProductSeeder
+import com.example.hitasshop.domain.model.PartyType
+import com.example.hitasshop.feature.assistant.AssistantFab
+import com.example.hitasshop.feature.assistant.AssistantScreen
 import com.example.hitasshop.feature.catalog.ProductEditScreen
 import com.example.hitasshop.feature.catalog.ProductListScreen
 import com.example.hitasshop.feature.dashboard.DashboardScreen
 import com.example.hitasshop.feature.importer.PriceImportScreen
 import com.example.hitasshop.feature.importer.StockImportScreen
-import com.example.hitasshop.feature.assistant.AssistantFab
-import com.example.hitasshop.feature.assistant.AssistantScreen
 import com.example.hitasshop.feature.invoice.InvoiceScreen
 import com.example.hitasshop.feature.parties.CustomerEditScreen
-import com.example.hitasshop.feature.parties.PartiesScreen
+import com.example.hitasshop.feature.parties.DebtsScreen
 import com.example.hitasshop.feature.parties.PartyDetailScreen
 import com.example.hitasshop.feature.parties.SupplierEditScreen
 import com.example.hitasshop.feature.purchase.PurchaseScreen
 import com.example.hitasshop.feature.sale.SaleScreen
-import com.example.hitasshop.data.firestore.StarterProductSeeder
-import androidx.hilt.navigation.compose.hiltViewModel
-import androidx.lifecycle.ViewModel
+import com.example.hitasshop.ui.components.FourTabCameraNavBar
+import com.example.hitasshop.ui.components.FourTabs
+import com.example.hitasshop.ui.components.ProvideGlassEnvironment
+import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
-import com.example.hitasshop.ui.components.FloatingPillNavBar
-import com.example.hitasshop.ui.components.HitasBottomTabs
-import com.example.hitasshop.ui.theme.HitasColors
 
 @HiltViewModel
 class StoreSeedViewModel @Inject constructor(
@@ -78,151 +74,207 @@ class StoreSeedViewModel @Inject constructor(
 
 @Composable
 fun StoreNavigation(onSignOut: () -> Unit = {}, seedViewModel: StoreSeedViewModel = hiltViewModel()) {
+    LaunchedEffect(Unit) { seedViewModel.seed() }
+    StoreNavigationShell(onSignOut = onSignOut)
+}
+
+@Composable
+internal fun StoreNavigationShell(
+    onSignOut: () -> Unit = {},
+    saleContent: @Composable (onAddCustomer: () -> Unit, onAddProduct: () -> Unit, onSaved: (String) -> Unit) -> Unit = { onAddCustomer, onAddProduct, onSaved ->
+        SaleScreen(
+            onAddCustomer = onAddCustomer,
+            onAddProduct = onAddProduct,
+            onSaved = onSaved,
+        )
+    },
+    stockContent: @Composable (
+        onAdd: () -> Unit,
+        onEdit: (String) -> Unit,
+        onOpenPurchase: () -> Unit,
+        onOpenPriceImport: () -> Unit,
+        onOpenStockImport: () -> Unit,
+    ) -> Unit = { onAdd, onEdit, onOpenPurchase, onOpenPriceImport, onOpenStockImport ->
+        ProductListScreen(
+            onAdd = onAdd,
+            onEdit = onEdit,
+            onOpenPurchase = onOpenPurchase,
+            onOpenPriceImport = onOpenPriceImport,
+            onOpenStockImport = onOpenStockImport,
+        )
+    },
+    debtsContent: @Composable (onSelectParty: (PartyType, String) -> Unit, onOpenPriceImport: () -> Unit) -> Unit = { onSelectParty, onOpenPriceImport ->
+        DebtsScreen(
+            onSelectParty = onSelectParty,
+            onOpenPriceImport = onOpenPriceImport,
+        )
+    },
+    overviewContent: @Composable (
+        onImportExcel: () -> Unit,
+        onOpenPurchase: () -> Unit,
+        onOpenParties: () -> Unit,
+        onOpenInvoice: (String) -> Unit,
+        onOpenCatalog: () -> Unit,
+        onSignOut: () -> Unit,
+    ) -> Unit = { onImportExcel, onOpenPurchase, onOpenParties, onOpenInvoice, onOpenCatalog, signOut ->
+        DashboardScreen(
+            onImportExcel = onImportExcel,
+            onOpenPurchase = onOpenPurchase,
+            onOpenParties = onOpenParties,
+            onOpenInvoice = onOpenInvoice,
+            onOpenCatalog = onOpenCatalog,
+            onSignOut = signOut,
+        )
+    },
+    priceImportContent: @Composable (onOpenStockImport: () -> Unit, onBack: () -> Unit) -> Unit = { onOpenStockImport, onBack ->
+        PriceImportScreen(onOpenStockImport = onOpenStockImport, onBack = onBack)
+    },
+    stockImportContent: @Composable (onBack: () -> Unit) -> Unit = { onBack ->
+        StockImportScreen(onBack = onBack)
+    },
+) {
     val navController = rememberNavController()
     val backStack by navController.currentBackStackEntryAsState()
     val route = backStack?.destination?.route
-    val topRoutes = remember { HitasBottomTabs.map { it.route }.toSet() }
-    var addSheetOpen by rememberSaveable { mutableStateOf(false) }
+    val topRoutes = remember { FourTabs.map { it.route }.toSet() }
     val hazeState = remember { HazeState() }
-    LaunchedEffect(Unit) { seedViewModel.seed() }
-
-    BackHandler(enabled = addSheetOpen) {
-        addSheetOpen = false
-    }
 
     ProvideGlassEnvironment(hazeState = hazeState) {
         Box(modifier = Modifier.fillMaxSize()) {
-        NavHost(
-            navController = navController,
-            startDestination = "dashboard",
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            composable("assistant") {
-                AssistantScreen(onBack = { navController.popBackStack() })
-            }
-            composable("dashboard") {
-                DashboardScreen(
-                    onImportExcel = { navController.navigate("import/prices") },
-                    onOpenPurchase = { navController.navigate("purchase") },
-                    onOpenParties = { navController.navigate("parties") },
-                    onOpenInvoice = { number -> navController.navigate("invoice/$number") },
-                    onOpenCatalog = { navController.navigate("catalog") },
-                    onSignOut = onSignOut,
-                )
-            }
-            composable("sale") {
-                SaleScreen(
-                    onAddCustomer = { navController.navigate("customer/new") },
-                    onAddProduct = { navController.navigate("product/new") },
-                    onSaved = { number -> navController.navigate("invoice/$number") },
-                )
-            }
-            composable("purchase") {
-                PurchaseScreen(
-                    onAddSupplier = { navController.navigate("supplier/new") },
-                    onSaved = { navController.popBackStack() },
-                    onBack = { navController.popBackStack() },
-                )
-            }
-            composable("catalog") {
-                ProductListScreen(
-                    onAdd = { navController.navigate("product/new") },
-                    onEdit = { id -> navController.navigate("product/$id") },
-                )
-            }
-            composable("parties") {
-                PartiesScreen(
-                    onSelectParty = { type, id -> navController.navigate("party/${type.name}/$id") },
-                    onBack = { navController.popBackStack() },
-                )
-            }
-            composable(
-                route = "product/{productId}",
-                arguments = listOf(navArgument("productId") { type = NavType.StringType }),
+            NavHost(
+                navController = navController,
+                startDestination = "sale",
+                modifier = Modifier.fillMaxSize(),
             ) {
-                ProductEditScreen(
-                    onSaved = { navController.popBackStack() },
-                    onBack = { navController.popBackStack() },
-                )
+                composable("assistant") {
+                    AssistantScreen(onBack = { navController.popBackStack() })
+                }
+                composable("sale") {
+                    saleContent(
+                        { navController.navigate("customer/new") },
+                        { navController.navigate("product/new") },
+                        { number -> navController.navigate("invoice/$number") },
+                    )
+                }
+                composable("stock") {
+                    stockContent(
+                        { navController.navigate("product/new") },
+                        { id -> navController.navigate("product/$id") },
+                        { navController.navigate("purchase") },
+                        { navController.navigate("import/prices") },
+                        { navController.navigate("import/stock") },
+                    )
+                }
+                composable("debts") {
+                    debtsContent(
+                        { type, id -> navController.navigate("party/${type.name}/$id") },
+                        { navController.navigate("import/prices") },
+                    )
+                }
+                composable("overview") {
+                    overviewContent(
+                        { navController.navigate("import/prices") },
+                        { navController.navigate("purchase") },
+                        { navController.navigate("debts") },
+                        { number -> navController.navigate("invoice/$number") },
+                        { navController.navigate("stock") },
+                        onSignOut,
+                    )
+                }
+                composable("purchase") {
+                    PurchaseScreen(
+                        onAddSupplier = { navController.navigate("supplier/new") },
+                        onSaved = { navController.popBackStack() },
+                        onBack = { navController.popBackStack() },
+                    )
+                }
+                composable("parties") {
+                    debtsContent(
+                        { type, id -> navController.navigate("party/${type.name}/$id") },
+                        { navController.navigate("import/prices") },
+                    )
+                }
+                composable(
+                    route = "product/{productId}",
+                    arguments = listOf(navArgument("productId") { type = NavType.StringType }),
+                ) {
+                    ProductEditScreen(
+                        onSaved = { navController.popBackStack() },
+                        onBack = { navController.popBackStack() },
+                    )
+                }
+                composable("customer/new") {
+                    CustomerEditScreen(
+                        onSaved = { navController.popBackStack() },
+                        onBack = { navController.popBackStack() },
+                    )
+                }
+                composable("supplier/new") {
+                    SupplierEditScreen(
+                        onSaved = { navController.popBackStack() },
+                        onBack = { navController.popBackStack() },
+                    )
+                }
+                composable(
+                    route = "party/{type}/{partyId}",
+                    arguments = listOf(
+                        navArgument("type") { type = NavType.StringType },
+                        navArgument("partyId") { type = NavType.StringType },
+                    ),
+                ) {
+                    PartyDetailScreen(
+                        onBack = { navController.popBackStack() },
+                        onOpenPriceImport = { navController.navigate("import/prices") },
+                    )
+                }
+                composable(
+                    route = "invoice/{invoiceId}",
+                    arguments = listOf(navArgument("invoiceId") { type = NavType.StringType }),
+                ) {
+                    InvoiceScreen(onBack = { navController.popBackStack() })
+                }
+                composable("import/prices") {
+                    priceImportContent(
+                        { navController.navigate("import/stock") },
+                        { navController.popBackStack() },
+                    )
+                }
+                composable("import/stock") {
+                    stockImportContent { navController.popBackStack() }
+                }
             }
-            composable("customer/new") {
-                CustomerEditScreen(
-                    onSaved = { navController.popBackStack() },
-                    onBack = { navController.popBackStack() },
-                )
-            }
-            composable("supplier/new") {
-                SupplierEditScreen(
-                    onSaved = { navController.popBackStack() },
-                    onBack = { navController.popBackStack() },
-                )
-            }
-            composable(
-                route = "party/{type}/{partyId}",
-                arguments = listOf(
-                    navArgument("type") { type = NavType.StringType },
-                    navArgument("partyId") { type = NavType.StringType },
-                ),
-            ) {
-                PartyDetailScreen(onBack = { navController.popBackStack() })
-            }
-            composable(
-                route = "invoice/{invoiceId}",
-                arguments = listOf(navArgument("invoiceId") { type = NavType.StringType }),
-            ) {
-                InvoiceScreen(onBack = { navController.popBackStack() })
-            }
-            composable("import/prices") {
-                PriceImportScreen(
-                    onOpenStockImport = { navController.navigate("import/stock") },
-                    onBack = { navController.popBackStack() },
-                )
-            }
-            composable("import/stock") {
-                StockImportScreen(onBack = { navController.popBackStack() })
-            }
-        }
 
-
-        if (route in topRoutes) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .navigationBarsPadding()
-                    .padding(end = 16.dp, bottom = 110.dp),
-            ) {
-                AssistantFab(
-                    visible = route != "sale",
-                    onClick = {
-                        addSheetOpen = false
-                        navController.navigate("assistant")
+            if (route in topRoutes) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .navigationBarsPadding()
+                        .padding(end = 16.dp, bottom = 110.dp),
+                ) {
+                    AssistantFab(
+                        visible = route != "sale",
+                        onClick = { navController.navigate("assistant") },
+                    )
+                }
+                FourTabCameraNavBar(
+                    currentRoute = route,
+                    onSelectRoute = { target ->
+                        navController.navigate(target) {
+                            popUpTo("sale") { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
                     },
+                    onCameraClick = {
+                        navController.navigate("sale") {
+                            popUpTo("sale") { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    },
+                    modifier = Modifier.align(Alignment.BottomCenter),
                 )
             }
-            FloatingPillNavBar(
-                currentRoute = route,
-                onSelectRoute = { target ->
-                    addSheetOpen = false
-                    navController.navigate(target) {
-                        popUpTo("dashboard") { saveState = true }
-                        launchSingleTop = true
-                        restoreState = true
-                    }
-                },
-                onAssistantClick = {
-                    addSheetOpen = false
-                    navController.navigate("assistant")
-                },
-                onCameraClick = {
-                    addSheetOpen = false
-                    navController.navigate("assistant")
-                },
-                expanded = addSheetOpen,
-                onExpandedChange = { addSheetOpen = it },
-                modifier = Modifier.align(Alignment.BottomCenter),
-            )
         }
     }
-    }
-
 }
