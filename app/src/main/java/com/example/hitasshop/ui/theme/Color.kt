@@ -4,14 +4,14 @@ import androidx.compose.ui.graphics.Color
 
 object HitasColors {
     // Base
-    val Background = Color(0xFFF4F4F7)
-    val Surface = Color(0xFFFFFFFF)
-    val SurfaceMuted = Color(0xFFF2F2F2)
-    val SurfaceSubtle = Color(0xFFE8E8E8)
+    val Background = Color(0xFFF5F0E6)
+    val Surface = Color(0xFFFFFCF5)
+    val SurfaceMuted = Color(0xFFF1EADD)
+    val SurfaceSubtle = Color(0xFFE9E1D3)
     val Ink = Color(0xFF141414)
     val InkMuted = Color(0xFF6B6B76)
     val IconInactive = Color(0xFF9E9E9E)
-    val Border = Color(0xFFE4E4EA)
+    val Border = Color(0xFFD8D0C3)
     
     // Glass (liquid glass tokens - only for floating controls)
     val Glass = Color(0xFFFFFFFF).copy(alpha = 0.20f)
@@ -46,7 +46,7 @@ object HitasColors {
     // Quick-action & fallback tints
     val PinkTint = Color(0xFFFBE6E7)
     val PurpleTint = Color(0xFFEDE6FB)
-    val GlassFallbackSurface = Color(0xFFFAFAFC)
+    val GlassFallbackSurface = Color(0xFFFFFCF5)
     val GlassOuterBorder = Color(0xFF141414).copy(alpha = 0.08f)
 }
 

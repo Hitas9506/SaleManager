@@ -45,6 +45,22 @@ class FloatingNavBarTest {
     }
 
     @Test
+    fun centerCameraButton_invokesCameraCallback() {
+        var cameraClicked = false
+        rule.setContent {
+            FloatingPillNavBar(
+                currentRoute = "dashboard",
+                onSelectRoute = {},
+                onAssistantClick = {},
+                onCameraClick = { cameraClicked = true },
+            )
+        }
+
+        rule.onNodeWithTag("nav_camera_button").assertIsDisplayed().performClick()
+        assertEquals(true, cameraClicked)
+    }
+
+    @Test
     fun backPressClosesAddSheet() {
         var dispatcher: OnBackPressedDispatcher? = null
         rule.setContent {
