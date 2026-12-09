@@ -2,10 +2,11 @@ package com.example.hitasshop.ui.components
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -13,11 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -25,18 +22,23 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.example.hitasshop.domain.QrCodeEncoder
 import com.example.hitasshop.domain.VietQr
 import com.example.hitasshop.domain.VndFormat
 import com.example.hitasshop.feature.settings.BankAccountInfo
+import com.example.hitasshop.ui.theme.GlassTokens
 import com.example.hitasshop.ui.theme.HitasColors
 import com.example.hitasshop.ui.theme.TabularNumberStyle
 
@@ -49,6 +51,100 @@ enum class ActionTone {
 
     /** Primary Cyan accent confirm button for general confirmations. */
     PRIMARY,
+}
+
+@Composable
+private fun GlassDialogContainer(
+    onDismissRequest: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    val shape = RoundedCornerShape(28.dp)
+    Dialog(
+        onDismissRequest = onDismissRequest,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            GlassSurface(
+                shape = shape,
+                hazeState = LocalHazeState.current ?: LocalBackdropHazeState.current,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(
+                            Brush.verticalGradient(
+                                0.0f to Color.White.copy(alpha = 0.86f),
+                                0.5f to Color(0xFFF3F8FC).copy(alpha = 0.82f),
+                                1.0f to Color(0xFFEAF2F8).copy(alpha = 0.86f),
+                            ),
+                        )
+                        .padding(22.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    content()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GlassActionButton(
+    text: String,
+    baseColor: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(18.dp)
+    val rimBrush = remember {
+        Brush.verticalGradient(
+            colors = listOf(
+                Color.White.copy(alpha = 0.65f),
+                Color.White.copy(alpha = 0.16f),
+                Color.Black.copy(alpha = 0.10f),
+            ),
+        )
+    }
+    val sheenBrush = remember {
+        Brush.verticalGradient(
+            0.0f to Color.White.copy(alpha = 0.28f),
+            0.48f to Color.Transparent,
+            1.0f to Color.Transparent,
+        )
+    }
+    Box(
+        modifier = modifier
+            .height(50.dp)
+            .shadow(
+                elevation = 8.dp,
+                shape = shape,
+                ambientColor = baseColor.copy(alpha = 0.28f),
+                spotColor = baseColor.copy(alpha = 0.35f),
+            )
+            .clip(shape)
+            .background(baseColor.copy(alpha = 0.90f))
+            .background(sheenBrush)
+            .border(1.2.dp, rimBrush, shape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 18.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.titleSmall.copy(
+                color = Color.White,
+                fontWeight = FontWeight.Bold,
+            ),
+            maxLines = 1,
+            softWrap = false,
+        )
+    }
 }
 
 @Composable
@@ -66,53 +162,37 @@ fun ConfirmActionDialog(
         ActionTone.DELETE -> HitasColors.Danger
         ActionTone.PRIMARY -> HitasColors.Accent
     }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = HitasColors.Surface,
-        shape = RoundedCornerShape(24.dp),
-        title = {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleLarge.copy(
-                    color = HitasColors.Ink,
-                    fontWeight = FontWeight.Bold,
-                ),
-            )
-        },
-        text = {
-            Text(
-                text = message,
-                style = MaterialTheme.typography.bodyMedium.copy(color = HitasColors.Ink),
-            )
-        },
-        confirmButton = {
-            Button(
-                onClick = onConfirm,
-                shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = confirmBg,
-                    contentColor = Color.White,
-                ),
-                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
-            ) {
-                Text(
-                    text = confirmLabel,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    softWrap = false,
-                )
-            }
-        },
-        dismissButton = {
+    GlassDialogContainer(onDismissRequest = onDismiss) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleLarge.copy(
+                color = HitasColors.Ink,
+                fontWeight = FontWeight.Bold,
+            ),
+        )
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodyMedium.copy(color = HitasColors.Ink),
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             TextButton(onClick = onDismiss) {
                 Text(
                     text = cancelLabel,
                     color = HitasColors.Ink,
-                    fontWeight = FontWeight.Medium,
+                    fontWeight = FontWeight.SemiBold,
                 )
             }
-        },
-    )
+            GlassActionButton(
+                text = confirmLabel,
+                baseColor = confirmBg,
+                onClick = onConfirm,
+            )
+        }
+    }
 }
 
 @Composable
@@ -122,97 +202,66 @@ fun PaymentMethodDialog(
     onTransferClick: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = HitasColors.Surface,
-        shape = RoundedCornerShape(24.dp),
-        title = {
-            Text(
-                text = "Xác nhận thanh toán",
-                style = MaterialTheme.typography.titleLarge.copy(
-                    color = HitasColors.Ink,
-                    fontWeight = FontWeight.Bold,
-                ),
-            )
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    GlassDialogContainer(onDismissRequest = onDismiss) {
+        Text(
+            text = "Xác nhận thanh toán",
+            style = MaterialTheme.typography.titleLarge.copy(
+                color = HitasColors.Ink,
+                fontWeight = FontWeight.Bold,
+            ),
+        )
+        Text(
+            text = "Chọn hình thức thanh toán cho hóa đơn này:",
+            style = MaterialTheme.typography.bodyMedium.copy(color = HitasColors.Ink),
+        )
+        GlassSurface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Text(
-                    text = "Chọn hình thức thanh toán cho hóa đơn này:",
+                    text = "Tổng thanh toán",
                     style = MaterialTheme.typography.bodyMedium.copy(color = HitasColors.Ink),
                 )
-                GlassSurface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = "Tổng thanh toán",
-                            style = MaterialTheme.typography.bodyMedium.copy(color = HitasColors.Ink),
-                        )
-                        Text(
-                            text = "${VndFormat.format(total)} đ",
-                            style = TabularNumberStyle.copy(
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = HitasColors.Positive,
-                            ),
-                        )
-                    }
-                }
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(
-                        onClick = onCashConfirm,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(50.dp),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = HitasColors.Positive,
-                            contentColor = Color.White,
-                        ),
-                    ) {
-                        Text(
-                            text = "Tiền mặt · Thanh toán ngay",
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            softWrap = false,
-                        )
-                    }
-                    Button(
-                        onClick = onTransferClick,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(50.dp),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = HitasColors.Accent,
-                            contentColor = Color.White,
-                        ),
-                    ) {
-                        Text(
-                            text = "Chuyển khoản (Hiện mã QR)",
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            softWrap = false,
-                        )
-                    }
-                }
+                Text(
+                    text = "${VndFormat.format(total)} đ",
+                    style = TabularNumberStyle.copy(
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = HitasColors.Ink,
+                    ),
+                )
             }
-        },
-        confirmButton = {},
-        dismissButton = {
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            GlassActionButton(
+                text = "Tiền mặt · Thanh toán ngay",
+                baseColor = HitasColors.Positive,
+                onClick = onCashConfirm,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            GlassActionButton(
+                text = "Chuyển khoản (Hiện mã QR)",
+                baseColor = HitasColors.Accent,
+                onClick = onTransferClick,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+        ) {
             TextButton(onClick = onDismiss) {
-                Text("Quay lại", color = HitasColors.Ink, fontWeight = FontWeight.Medium)
+                Text("Quay lại", color = HitasColors.Ink, fontWeight = FontWeight.SemiBold)
             }
-        },
-    )
+        }
+    }
 }
 
 @Composable
@@ -224,111 +273,90 @@ fun TransferQrDialog(
     onConfirmPaid: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = HitasColors.Surface,
-        shape = RoundedCornerShape(24.dp),
-        title = {
-            Text(
-                text = "Mã QR chuyển khoản",
-                style = MaterialTheme.typography.titleLarge.copy(
-                    color = HitasColors.Ink,
-                    fontWeight = FontWeight.Bold,
-                ),
-            )
-        },
-        text = {
-            if (bank == null || !bank.isConfigured) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = "Bạn chưa cài đặt tài khoản ngân hàng nhận tiền.",
-                        style = MaterialTheme.typography.bodyMedium.copy(color = HitasColors.Ink),
-                    )
-                    Text(
-                        text = "Vào Cài đặt để nhập ngân hàng và số tài khoản, sau đó mã QR sẽ tự động tạo sẵn đúng số tiền.",
-                        style = MaterialTheme.typography.bodySmall.copy(color = HitasColors.InkMuted),
-                    )
-                    OutlinedButton(
-                        onClick = {
-                            onDismiss()
-                            onOpenSettings()
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp),
-                    ) {
-                        Text(
-                            text = "Mở Cài đặt ngân hàng",
-                            color = HitasColors.Accent,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
-                }
-            } else {
-                val matrix = remember(bank, total, note) {
-                    val payload = VietQr.buildPayload(
-                        bankBin = bank.bankBin,
-                        accountNumber = bank.accountNumber,
-                        amount = total,
-                        note = note,
-                    )
-                    QrCodeEncoder.encode(payload)
-                }
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    QrCodeView(matrix = matrix, size = 216.dp)
-                    Text(
-                        text = "${VndFormat.format(total)} đ",
-                        style = TabularNumberStyle.copy(
-                            fontSize = 22.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = HitasColors.Positive,
-                        ),
-                    )
-                    Text(
-                        text = "${bank.bankShortName} · ${bank.accountNumber}",
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            color = HitasColors.Ink,
-                            fontWeight = FontWeight.SemiBold,
-                        ),
-                        textAlign = TextAlign.Center,
-                    )
-                    if (bank.accountName.isNotBlank()) {
-                        Text(
-                            text = bank.accountName,
-                            style = MaterialTheme.typography.bodySmall.copy(color = HitasColors.Ink),
-                            textAlign = TextAlign.Center,
-                        )
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = onConfirmPaid,
-                shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = HitasColors.Positive,
-                    contentColor = Color.White,
-                ),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-            ) {
+    GlassDialogContainer(onDismissRequest = onDismiss) {
+        Text(
+            text = "Mã QR chuyển khoản",
+            style = MaterialTheme.typography.titleLarge.copy(
+                color = HitasColors.Ink,
+                fontWeight = FontWeight.Bold,
+            ),
+        )
+        if (bank == null || !bank.isConfigured) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "Đã nhận tiền",
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    softWrap = false,
+                    text = "Bạn chưa cài đặt tài khoản ngân hàng nhận tiền.",
+                    style = MaterialTheme.typography.bodyMedium.copy(color = HitasColors.Ink),
+                )
+                Text(
+                    text = "Vào Cài đặt để nhập ngân hàng và số tài khoản, sau đó mã QR sẽ tự động tạo sẵn đúng số tiền.",
+                    style = MaterialTheme.typography.bodySmall.copy(color = HitasColors.InkMuted),
+                )
+                OutlinedPillButton(
+                    text = "Mở Cài đặt ngân hàng",
+                    onClick = {
+                        onDismiss()
+                        onOpenSettings()
+                    },
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Đóng", color = HitasColors.Ink)
+        } else {
+            val matrix = remember(bank, total, note) {
+                val payload = VietQr.buildPayload(
+                    bankBin = bank.bankBin,
+                    accountNumber = bank.accountNumber,
+                    amount = total,
+                    note = note,
+                )
+                QrCodeEncoder.encode(payload)
             }
-        },
-    )
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                QrCodeView(matrix = matrix, size = 216.dp)
+                Text(
+                    text = "${VndFormat.format(total)} đ",
+                    style = TabularNumberStyle.copy(
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = HitasColors.Ink,
+                    ),
+                )
+                Text(
+                    text = "${bank.bankShortName} · ${bank.accountNumber}",
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        color = HitasColors.Ink,
+                        fontWeight = FontWeight.SemiBold,
+                    ),
+                    textAlign = TextAlign.Center,
+                )
+                if (bank.accountName.isNotBlank()) {
+                    Text(
+                        text = bank.accountName,
+                        style = MaterialTheme.typography.bodySmall.copy(color = HitasColors.Ink),
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(2.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TextButton(onClick = onDismiss) {
+                Text("Đóng", color = HitasColors.Ink, fontWeight = FontWeight.SemiBold)
+            }
+            GlassActionButton(
+                text = "Đã nhận tiền",
+                baseColor = HitasColors.Positive,
+                onClick = onConfirmPaid,
+            )
+        }
+    }
 }
 
 @Composable
@@ -342,6 +370,7 @@ fun QrCodeView(
             .size(size)
             .clip(RoundedCornerShape(16.dp))
             .background(Color.White)
+            .border(GlassTokens.OuterBorderWidth, HitasColors.Border, RoundedCornerShape(16.dp))
             .padding(12.dp),
         contentAlignment = Alignment.Center,
     ) {

@@ -145,10 +145,6 @@ fun SettingsScreen(
                                 text = selectedBank.shortName,
                                 style = MaterialTheme.typography.titleMedium.copy(color = HitasColors.Ink),
                             )
-                            Text(
-                                text = "BIN ${selectedBank.bin}",
-                                style = MaterialTheme.typography.bodySmall.copy(color = HitasColors.InkMuted),
-                            )
                         }
                         Text(
                             text = "Đổi",
@@ -271,7 +267,7 @@ fun SettingsScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
+                            Column(modifier = Modifier.fillMaxWidth()) {
                                 Text(
                                     text = bank.shortName,
                                     style = MaterialTheme.typography.titleMedium.copy(
@@ -283,10 +279,6 @@ fun SettingsScreen(
                                     style = MaterialTheme.typography.bodySmall.copy(color = HitasColors.InkMuted),
                                 )
                             }
-                            Text(
-                                text = bank.bin,
-                                style = MaterialTheme.typography.bodySmall.copy(color = HitasColors.InkMuted),
-                            )
                         }
                         HorizontalDivider(color = HitasColors.Border, thickness = 0.5.dp)
                     }

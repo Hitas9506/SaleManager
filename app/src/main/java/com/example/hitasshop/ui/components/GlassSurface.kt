@@ -50,16 +50,19 @@ fun isReducedMotionEnabled(context: Context): Boolean = try {
 }
 
 val LocalHazeState = staticCompositionLocalOf<HazeState?> { null }
+val LocalBackdropHazeState = staticCompositionLocalOf<HazeState?> { null }
 val LocalReduceTransparency = staticCompositionLocalOf { false }
 
 @Composable
 fun ProvideGlassEnvironment(
     hazeState: HazeState,
+    backdropHazeState: HazeState? = null,
     reduceTransparency: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     CompositionLocalProvider(
         LocalHazeState provides hazeState,
+        LocalBackdropHazeState provides backdropHazeState,
         LocalReduceTransparency provides reduceTransparency,
         content = content,
     )
@@ -70,7 +73,7 @@ fun GlassSurface(
     shape: Shape,
     modifier: Modifier = Modifier,
     tint: GlassTint = GlassTint.Neutral,
-    hazeState: HazeState? = null,
+    hazeState: HazeState? = LocalBackdropHazeState.current,
     enabled: Boolean = true,
     contentAlignment: Alignment = Alignment.Center,
     content: @Composable BoxScope.() -> Unit,
@@ -168,10 +171,10 @@ fun GlassSurface(
  * Soft cool off-white ambient canvas behind glass layers so Haze blur refracts realistic light depth.
  */
 fun Modifier.liquidGlassBackdrop(): Modifier = this.background(
-    Brush.verticalGradient(
-        0.0f to Color(0xFFE7F0F7),
-        0.38f to HitasColors.Background,
-        0.75f to Color(0xFFEAF2F8),
-        1.0f to Color(0xFFE4EEF6),
+    Brush.linearGradient(
+        0.0f to Color(0xFFDCECF8),
+        0.35f to Color(0xFFEBF3F9),
+        0.70f to Color(0xFFE3EEF7),
+        1.0f to Color(0xFFD9EAF6),
     ),
 )

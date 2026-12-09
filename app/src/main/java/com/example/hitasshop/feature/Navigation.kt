@@ -47,6 +47,7 @@ import com.example.hitasshop.ui.components.ProvideGlassEnvironment
 import com.example.hitasshop.ui.components.liquidGlassBackdrop
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -161,6 +162,7 @@ internal fun StoreNavigationShell(
     val route = backStack?.destination?.route
     val topRoutes = remember { FourTabs.map { it.route }.toSet() }
     val hazeState = remember { HazeState() }
+    val backdropHazeState = remember { HazeState() }
 
     val navigateToTab: (String) -> Unit = { target ->
         navController.navigate(target) {
@@ -170,9 +172,15 @@ internal fun StoreNavigationShell(
         }
     }
 
-    ProvideGlassEnvironment(hazeState = hazeState) {
+    ProvideGlassEnvironment(hazeState = hazeState, backdropHazeState = backdropHazeState) {
         CompositionLocalProvider(LocalOpenSettings provides { navController.navigate("settings") }) {
-            Box(modifier = Modifier.fillMaxSize().liquidGlassBackdrop()) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .liquidGlassBackdrop()
+                        .hazeSource(backdropHazeState),
+                )
             NavHost(
                 navController = navController,
                 startDestination = "overview",
