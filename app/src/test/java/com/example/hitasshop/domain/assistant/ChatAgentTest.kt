@@ -5,7 +5,9 @@ import com.example.hitasshop.domain.Fixtures
 import com.example.hitasshop.domain.model.PriceKind
 import com.example.hitasshop.domain.model.PriceRule
 import com.example.hitasshop.domain.model.PriceTier
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -18,6 +20,7 @@ import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class ChatAgentTest {
     private val zone = ZoneId.of("Asia/Ho_Chi_Minh")
     private val clock = Clock.fixed(Instant.parse("2026-12-06T03:00:00Z"), zone)
@@ -134,5 +137,74 @@ class ChatAgentTest {
         assertEquals(1, gw.calls)
         assertTrue(a.text.startsWith(ChatAgent.QUOTA_TEXT))
         assertTrue(a.usedFallback)
+    }
+
+    private fun fail(f: AssistantFailure) = Result.failure<ModelReply>(ModelException(f))
+
+    @Test
+    fun `transient failures are retried with backoff then succeed`() = runTest {
+        val gw = FakeGateway(
+            fail(AssistantFailure.Timeout),
+            fail(AssistantFailure.Timeout),
+            Result.success(ModelReply.Text("ok")),
+        )
+        val a = agent(gw).ask("chào", null, emptyList())
+        assertEquals("ok", a.text)
+        assertEquals(3, gw.calls)
+        assertEquals(2_000L, currentTime)
+    }
+
+    @Test
+    fun `three transient failures fall back with the failure attached`() = runTest {
+        val gw = FakeGateway(fail(AssistantFailure.RateLimited))
+        val a = agent(gw).ask("dây điện 2.5", null, emptyList())
+        assertEquals(3, gw.calls)
+        assertTrue(a.usedFallback)
+        assertEquals(AssistantFailure.RateLimited, a.failure)
+    }
+
+    @Test
+    fun `offline and unauthorized are not retried`() = runTest {
+        listOf(AssistantFailure.Offline, AssistantFailure.Unauthorized).forEach { f ->
+            val gw = FakeGateway(fail(f))
+            agent(gw).ask("x", null, emptyList())
+            assertEquals(1, gw.calls)
+        }
+        assertEquals(0L, currentTime)
+    }
+
+    @Test
+    fun `exhausted quota never reaches the gateway`() = runTest {
+        val gw = FakeGateway(Result.success(ModelReply.Text("x")))
+        val a = agent(gw, limit = 0).ask("chào", null, emptyList())
+        assertEquals(0, gw.calls)
+        assertTrue(a.text.startsWith(ChatAgent.QUOTA_TEXT))
+    }
+
+    @Test
+    fun `no answer because of infrastructure refunds the quota, a real answer does not`() = runTest {
+        val s = store()
+        val quota = DailyQuota(FakeQuotaStore(), clock, zone, 5)
+        val offlineAgent = ChatAgent(
+            FakeGateway(fail(AssistantFailure.Offline)),
+            ToolExecutor(s, s, s, s, clock, zone),
+            s,
+            quota,
+            clock,
+            zone,
+        )
+        offlineAgent.ask("x", null, emptyList())
+        assertEquals(5, quota.remaining())
+
+        val okAgent = ChatAgent(
+            FakeGateway(Result.success(ModelReply.Text("ok"))),
+            ToolExecutor(s, s, s, s, clock, zone),
+            s,
+            quota,
+            clock,
+            zone,
+        )
+        okAgent.ask("x", null, emptyList())
+        assertEquals(4, quota.remaining())
     }
 }

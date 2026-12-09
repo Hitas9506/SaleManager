@@ -35,5 +35,14 @@ class DailyQuota(
     }
 
     @Synchronized
+    fun refund() {
+        val today = today()
+        val used = currentUsed()
+        if (used > 0) {
+            store.put(QuotaRecord(today, used - 1))
+        }
+    }
+
+    @Synchronized
     fun remaining(): Int = (limit - currentUsed()).coerceAtLeast(0)
 }

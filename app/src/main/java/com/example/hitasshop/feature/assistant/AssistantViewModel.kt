@@ -2,13 +2,16 @@ package com.example.hitasshop.feature.assistant
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.hitasshop.domain.assistant.AssistantFailure
 import com.example.hitasshop.domain.assistant.ChatAgent
 import com.example.hitasshop.domain.assistant.DailyQuota
+import com.example.hitasshop.domain.assistant.ModelException
 import com.example.hitasshop.domain.assistant.ModelMessage
 import com.example.hitasshop.domain.assistant.ModelPart
 import com.example.hitasshop.domain.assistant.Role
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -30,6 +33,7 @@ sealed interface ChatItem {
         val text: String,
         val cards: List<SourceCard>,
         val usedFallback: Boolean,
+        val failure: AssistantFailure? = null,
     ) : ChatItem
 }
 
@@ -38,6 +42,7 @@ data class AssistantUiState(
     val items: List<ChatItem> = emptyList(),
     val loading: Boolean = false,
     val remainingQuota: Int = 0,
+    val lastFailure: AssistantFailure? = null,
 )
 
 @HiltViewModel
@@ -49,6 +54,7 @@ class AssistantViewModel @Inject constructor(
 
     private var nextId = 1L
     private val history = mutableListOf<ModelMessage>()
+    private var activeJob: Job? = null
 
     private val _state = MutableStateFlow(
         AssistantUiState(remainingQuota = quota.remaining()),
@@ -64,8 +70,17 @@ class AssistantViewModel @Inject constructor(
     }
 
     fun clear() {
+        activeJob?.cancel()
+        activeJob = null
         history.clear()
-        _state.update { it.copy(items = emptyList()) }
+        _state.update {
+            it.copy(
+                items = emptyList(),
+                loading = false,
+                lastFailure = null,
+                remainingQuota = quota.remaining(),
+            )
+        }
     }
 
     fun send(text: String, image: ByteArray?) {
@@ -77,9 +92,9 @@ class AssistantViewModel @Inject constructor(
         val userItem = ChatItem.User(id = nextId++, text = question, hasImage = image != null)
         val snapshotHistory = history.takeLast(MAX_HISTORY)
 
-        _state.update { it.copy(items = it.items + userItem, loading = true) }
+        _state.update { it.copy(items = it.items + userItem, loading = true, lastFailure = null) }
 
-        viewModelScope.launch {
+        activeJob = viewModelScope.launch {
             try {
                 val answer = agent.ask(question, image, snapshotHistory)
                 val mappedCards = answer.sources.mapNotNull { cards.map(it) }
@@ -88,6 +103,7 @@ class AssistantViewModel @Inject constructor(
                     text = answer.text,
                     cards = mappedCards,
                     usedFallback = answer.usedFallback,
+                    failure = answer.failure,
                 )
                 history += ModelMessage(Role.USER, listOf(ModelPart.Text(question)))
                 history += ModelMessage(Role.MODEL, listOf(ModelPart.Text(answer.text)))
@@ -99,22 +115,27 @@ class AssistantViewModel @Inject constructor(
                         items = it.items + assistantItem,
                         loading = false,
                         remainingQuota = quota.remaining(),
+                        lastFailure = answer.failure,
                     )
                 }
             } catch (ce: CancellationException) {
+                _state.update { it.copy(loading = false, remainingQuota = quota.remaining()) }
                 throw ce
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                val failure = (e as? ModelException)?.failure
                 val errItem = ChatItem.Assistant(
                     id = nextId++,
                     text = ERROR_TEXT,
                     cards = emptyList(),
                     usedFallback = false,
+                    failure = failure,
                 )
                 _state.update {
                     it.copy(
                         items = it.items + errItem,
                         loading = false,
                         remainingQuota = quota.remaining(),
+                        lastFailure = failure,
                     )
                 }
             }

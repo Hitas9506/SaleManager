@@ -1,5 +1,7 @@
 package com.example.hitasshop.data.ai
 
+import com.example.hitasshop.domain.assistant.AssistantFailure
+import com.example.hitasshop.domain.assistant.ModelException
 import com.example.hitasshop.domain.assistant.ModelGateway
 import com.example.hitasshop.domain.assistant.ModelMessage
 import com.example.hitasshop.domain.assistant.ModelPart
@@ -20,6 +22,8 @@ import com.google.firebase.ai.type.Schema
 import com.google.firebase.ai.type.Tool
 import com.google.firebase.ai.type.content
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonObject
 
 class FirebaseAiModelGateway(
@@ -41,7 +45,9 @@ class FirebaseAiModelGateway(
             tools = modelTools,
         )
         val contents = history.map { it.toContent() }
-        val response = model.generateContent(*contents.toTypedArray())
+        val response = withTimeout(AssistantConfig.REQUEST_TIMEOUT_MS) {
+            model.generateContent(*contents.toTypedArray())
+        }
         val calls = response.functionCalls
         if (calls.isNotEmpty()) {
             Result.success(
@@ -54,10 +60,12 @@ class FirebaseAiModelGateway(
         } else {
             Result.success(ModelReply.Text(response.text.orEmpty()))
         }
+    } catch (tce: TimeoutCancellationException) {
+        Result.failure(ModelException(AssistantFailure.Timeout, tce))
     } catch (ce: CancellationException) {
         throw ce
     } catch (e: Exception) {
-        Result.failure(e)
+        Result.failure(ModelException(FailureMapper.map(e), e))
     }
 
     private fun ToolSpec.toDeclaration(): FunctionDeclaration {

@@ -52,4 +52,22 @@ class DailyQuotaTest {
         q.tryAcquire()
         assertEquals(2, q.remaining())
     }
+
+    @Test
+    fun `refund lowers used count for today and never drops below zero`() {
+        val q = DailyQuota(
+            FakeQuotaStore(),
+            MutableClock(Instant.parse("2026-12-06T03:00:00Z"), zone),
+            zone,
+            limit = 3,
+        )
+        q.refund()
+        assertEquals(3, q.remaining())
+        q.tryAcquire()
+        assertEquals(2, q.remaining())
+        q.refund()
+        assertEquals(3, q.remaining())
+        q.refund()
+        assertEquals(3, q.remaining())
+    }
 }

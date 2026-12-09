@@ -2,10 +2,12 @@ package com.example.hitasshop.feature.assistant
 
 import com.example.hitasshop.data.memory.InMemoryStore
 import com.example.hitasshop.domain.Fixtures
+import com.example.hitasshop.domain.assistant.AssistantFailure
 import com.example.hitasshop.domain.assistant.ChatAgent
 import com.example.hitasshop.domain.assistant.DailyQuota
 import com.example.hitasshop.domain.assistant.FakeGateway
 import com.example.hitasshop.domain.assistant.FakeQuotaStore
+import com.example.hitasshop.domain.assistant.ModelException
 import com.example.hitasshop.domain.assistant.ModelGateway
 import com.example.hitasshop.domain.assistant.ModelPart
 import com.example.hitasshop.domain.assistant.ModelReply
@@ -144,5 +146,28 @@ class AssistantViewModelTest {
         val card = (v.state.value.items.last() as ChatItem.Assistant).cards.single()
         assertEquals("p1", card.productId)
         assertTrue(card.subtitle.startsWith("Tồn:"))
+    }
+
+    @Test
+    fun `clear while loading cancels the request and no late answer appears`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val gw = FakeGateway(ok("x")).apply { before = { gate.await() } }
+        val v = vm(gw)
+        v.send("a", null)
+        runCurrent()
+        v.clear()
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertTrue(v.state.value.items.isEmpty())
+        assertFalse(v.state.value.loading)
+    }
+
+    @Test
+    fun `cancellation does not create an error item and keeps the typed failure for real errors`() = runTest {
+        val v = vm(FakeGateway(Result.failure(ModelException(AssistantFailure.Timeout))))
+        v.send("dây điện", null)
+        advanceUntilIdle()
+        assertEquals(AssistantFailure.Timeout, (v.state.value.items.last() as ChatItem.Assistant).failure)
+        assertEquals(AssistantFailure.Timeout, v.state.value.lastFailure)
     }
 }

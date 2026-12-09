@@ -7,9 +7,14 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.JsonObject
+import java.io.IOException
+import java.net.ConnectException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import java.time.Clock
 import java.time.LocalDate
 import java.time.ZoneId
+import java.util.concurrent.TimeoutException
 
 enum class Role { USER, MODEL }
 
@@ -49,6 +54,7 @@ data class AgentAnswer(
     val text: String,
     val sources: List<SourceRef>,
     val usedFallback: Boolean,
+    val failure: AssistantFailure? = null,
 )
 
 class ChatAgent(
@@ -65,7 +71,7 @@ class ChatAgent(
         previous: List<ModelMessage>,
     ): AgentAnswer {
         if (!quota.tryAcquire()) {
-            return fallback(QUOTA_TEXT, userText)
+            return fallback(QUOTA_TEXT, userText, failure = null)
         }
 
         val today = clock.instant().atZone(zone).toLocalDate()
@@ -76,60 +82,88 @@ class ChatAgent(
         val history = (previous + ModelMessage(Role.USER, userParts)).toMutableList()
         val sources = linkedSetOf<SourceRef>()
 
-        repeat(MAX_TOOL_ROUNDS) {
-            val result = generateWithRetry(history.toList())
-            val err = result.exceptionOrNull()
-            if (err != null) {
-                if (err is CancellationException) throw err
-                return fallback(UNAVAILABLE_TEXT, userText)
-            }
-
-            when (val reply = result.getOrThrow()) {
-                is ModelReply.Text -> {
-                    return AgentAnswer(reply.text, sources.toList(), usedFallback = false)
-                }
-                is ModelReply.Calls -> {
-                    history += ModelMessage(
-                        Role.MODEL,
-                        reply.calls.map { ModelPart.FunctionCall(it.name, it.args) },
-                    )
-                    val responses = mutableListOf<ModelPart>()
-                    for (call in reply.calls) {
-                        val toolResult = executor.execute(call)
-                        sources.addAll(toolResult.sources)
-                        responses += ModelPart.FunctionResponse(call.name, toolResult.json)
+        try {
+            repeat(MAX_TOOL_ROUNDS) {
+                val result = generateWithRetry(history.toList())
+                val err = result.exceptionOrNull()
+                if (err != null) {
+                    if (err is CancellationException) throw err
+                    val failure = toFailure(err)
+                    if (failure.shouldRefundQuota()) {
+                        quota.refund()
                     }
-                    history += ModelMessage(Role.USER, responses)
+                    return fallback(UNAVAILABLE_TEXT, userText, failure)
+                }
+
+                when (val reply = result.getOrThrow()) {
+                    is ModelReply.Text -> {
+                        return AgentAnswer(reply.text, sources.toList(), usedFallback = false)
+                    }
+                    is ModelReply.Calls -> {
+                        history += ModelMessage(
+                            Role.MODEL,
+                            reply.calls.map { ModelPart.FunctionCall(it.name, it.args) },
+                        )
+                        val responses = mutableListOf<ModelPart>()
+                        for (call in reply.calls) {
+                            val toolResult = executor.execute(call)
+                            sources.addAll(toolResult.sources)
+                            responses += ModelPart.FunctionResponse(call.name, toolResult.json)
+                        }
+                        history += ModelMessage(Role.USER, responses)
+                    }
                 }
             }
+
+            return AgentAnswer(GIVE_UP_TEXT, sources.toList(), usedFallback = false)
+        } catch (ce: CancellationException) {
+            quota.refund()
+            throw ce
         }
-
-        return AgentAnswer(GIVE_UP_TEXT, sources.toList(), usedFallback = false)
     }
-
 
     private suspend fun generateWithRetry(history: List<ModelMessage>): Result<ModelReply> {
         var last: Result<ModelReply> = Result.failure(IllegalStateException("No gateway attempt"))
-        repeat(MAX_GATEWAY_ATTEMPTS) { attempt ->
+        for (attempt in 0..RetryPolicy.MAX_RETRIES) {
             last = gateway.generate(AssistantPrompt.SYSTEM, history, AssistantTools.specs)
             val error = last.exceptionOrNull()
-            if (error == null || error is CancellationException || !isTransient(error)) return last
-            if (attempt + 1 < MAX_GATEWAY_ATTEMPTS) delay(RETRY_DELAY_MS * (attempt + 1))
+            if (error == null || error is CancellationException) return last
+            val failure = toFailure(error)
+            if (!failure.isTransient || attempt >= RetryPolicy.MAX_RETRIES) return last
+            val backoff = RetryPolicy.BACKOFF_MS.getOrElse(attempt) { RetryPolicy.BACKOFF_MS.last() }
+            delay(backoff)
         }
         return last
     }
 
-    private fun isTransient(error: Throwable): Boolean =
-        error is java.io.IOException || error is java.util.concurrent.TimeoutException
+    private fun toFailure(error: Throwable): AssistantFailure = when (error) {
+        is ModelException -> error.failure
+        is SocketTimeoutException, is TimeoutException -> AssistantFailure.Timeout
+        is UnknownHostException, is ConnectException -> AssistantFailure.Offline
+        is IOException -> AssistantFailure.Server(null)
+        else -> AssistantFailure.Unknown(error.message)
+    }
 
-    private suspend fun fallback(prefix: String, userText: String): AgentAnswer {
+    private fun AssistantFailure.shouldRefundQuota(): Boolean =
+        this is AssistantFailure.Offline || isTransient
+
+    private suspend fun fallback(
+        prefix: String,
+        userText: String,
+        failure: AssistantFailure?,
+    ): AgentAnswer {
         val all = products.observeAll().first()
         val matched = ProductMatcher.search(userText, all, limit = 1).firstOrNull()
-            ?: return AgentAnswer(prefix, emptyList(), usedFallback = true)
+            ?: return AgentAnswer(prefix, emptyList(), usedFallback = true, failure = failure)
 
         val alts = RuleBasedSuggester.alternatives(matched, PriceTier.RETAIL, all)
         if (alts.isEmpty()) {
-            return AgentAnswer("$prefix\nChưa có hàng cùng loại còn tồn.", emptyList(), usedFallback = true)
+            return AgentAnswer(
+                text = "$prefix\nChưa có hàng cùng loại còn tồn.",
+                sources = emptyList(),
+                usedFallback = true,
+                failure = failure,
+            )
         }
         val lines = alts.joinToString("\n") {
             "- ${it.product.name}: ${VndFormat.format(it.price)}đ/${it.unitName}"
@@ -138,13 +172,12 @@ class ChatAgent(
             text = "$prefix\nHàng cùng loại với ${matched.name}:\n$lines",
             sources = alts.map { SourceRef.ProductRef(it.product.id) },
             usedFallback = true,
+            failure = failure,
         )
     }
 
     companion object {
         const val MAX_TOOL_ROUNDS = 4
-        const val MAX_GATEWAY_ATTEMPTS = 3
-        const val RETRY_DELAY_MS = 100L
         const val GIVE_UP_TEXT = "Mình chưa tra cứu được đủ dữ liệu. Bạn hỏi cụ thể hơn giúp mình nhé."
         const val UNAVAILABLE_TEXT = "Trợ lý AI đang không khả dụng."
         const val QUOTA_TEXT = "Đã hết lượt hỏi trợ lý hôm nay. Mai bạn hỏi tiếp nhé."
