@@ -9,6 +9,7 @@ import com.example.hitasshop.domain.Ledger
 import com.example.hitasshop.domain.LedgerResult
 import com.example.hitasshop.domain.PurchaseOutcome
 import com.example.hitasshop.domain.SaleOutcome
+import com.example.hitasshop.domain.assistant.NameNormalizer
 import com.example.hitasshop.domain.model.Customer
 import com.example.hitasshop.domain.model.PartyType
 import com.example.hitasshop.domain.model.Payment
@@ -125,6 +126,15 @@ class FirestoreProductRepository @Inject constructor(
             ),
         )
         batch.awaitCommit()
+    }
+
+    override suspend fun addAlias(productId: String, alias: String) {
+        val trimmed = alias.trim()
+        if (trimmed.isEmpty() || productId.isBlank()) return
+        val existing = get(productId) ?: return
+        val normalized = NameNormalizer.normalize(trimmed)
+        if (existing.aliases.any { NameNormalizer.normalize(it) == normalized }) return
+        col.document(productId).update("aliases", FieldValue.arrayUnion(trimmed)).await()
     }
 }
 

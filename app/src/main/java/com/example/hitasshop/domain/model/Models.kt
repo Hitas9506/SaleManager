@@ -38,6 +38,7 @@ data class Product(
     val currentCost: Cost? = null,
     val prices: List<PriceRule> = emptyList(),
     val supplierCodes: Map<String, String> = emptyMap(),
+    val aliases: List<String> = emptyList(),
 )
 
 data class Customer(

@@ -21,7 +21,6 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
-import org.junit.Ignore
 import org.junit.Test
 import java.time.Instant
 
@@ -196,10 +195,23 @@ class InMemoryStoreTest {
         assertEquals("D25", s.get("p1")!!.supplierCodes["s1"])
     }
 
-    @Ignore("chờ Task 3.1")
     @Test
     fun `updateDetails keeps aliases`() = runTest {
-        // Unlocked after Task 3.1 adds Product.aliases
+        val s = InMemoryStore().also {
+            it.upsert(Fixtures.wire().copy(aliases = listOf("dd 2.5"), supplierCodes = mapOf("s1" to "D25")))
+        }
+        s.updateDetails(s.get("p1")!!.copy(name = "Mới", aliases = emptyList(), supplierCodes = emptyMap()))
+        assertEquals(listOf("dd 2.5"), s.get("p1")!!.aliases)
+        assertEquals("D25", s.get("p1")!!.supplierCodes["s1"])
+    }
+
+    @Test
+    fun `addAlias stores once and ignores blanks`() = runTest {
+        val s = InMemoryStore().also { it.upsert(Fixtures.wire()) }
+        s.addAlias("p1", "dd 2.5")
+        s.addAlias("p1", "  DD   2.5 ")
+        s.addAlias("p1", "  ")
+        assertEquals(listOf("dd 2.5"), s.get("p1")!!.aliases)
     }
 
     @Test

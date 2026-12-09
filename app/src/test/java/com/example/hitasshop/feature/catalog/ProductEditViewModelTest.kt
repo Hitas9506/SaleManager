@@ -83,6 +83,7 @@ class ProductEditViewModelTest {
                 backing.updateDetails(product)
             }
             override suspend fun createMissing(products: List<Product>): Int = backing.createMissing(products)
+            override suspend fun addAlias(productId: String, alias: String) = backing.addAlias(productId, alias)
             override suspend fun adjustStock(productId: String, deltaBase: Long, deltaValue: Long, note: String) =
                 backing.adjustStock(productId, deltaBase, deltaValue, note)
         }

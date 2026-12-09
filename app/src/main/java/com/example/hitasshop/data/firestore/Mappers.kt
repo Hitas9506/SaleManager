@@ -47,6 +47,10 @@ internal object Mappers {
             ?.toMap()
             ?: emptyMap()
 
+    @Suppress("UNCHECKED_CAST")
+    private fun Map<String, Any?>.strList(key: String): List<String> =
+        (this[key] as? List<*>)?.mapNotNull { it as? String } ?: emptyList()
+
     private inline fun <reified E : Enum<E>> enumOr(name: String?, default: E): E =
         name?.let { runCatching { enumValueOf<E>(it) }.getOrNull() } ?: default
 
@@ -71,6 +75,7 @@ internal object Mappers {
         "stockValue" to stockValue,
         "currentCost" to currentCost?.toMap(),
         "supplierCodes" to supplierCodes,
+        "aliases" to aliases,
     )
 
     @Suppress("UNCHECKED_CAST")
@@ -93,6 +98,7 @@ internal object Mappers {
             )
         },
         supplierCodes = data.strMap("supplierCodes"),
+        aliases = data.strList("aliases"),
     )
 
     fun Customer.toProfileMap(): Map<String, Any?> = mapOf(

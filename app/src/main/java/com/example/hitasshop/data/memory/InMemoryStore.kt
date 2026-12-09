@@ -5,6 +5,7 @@ import com.example.hitasshop.domain.LedgerResult
 import com.example.hitasshop.domain.PurchaseOutcome
 import com.example.hitasshop.domain.SaleOutcome
 import com.example.hitasshop.domain.StockEffect
+import com.example.hitasshop.domain.assistant.NameNormalizer
 import com.example.hitasshop.domain.import.ImportCommitResult
 import com.example.hitasshop.domain.import.MatchKey
 import com.example.hitasshop.domain.import.PriceChange
@@ -104,6 +105,17 @@ class InMemoryStore :
                 stockBase = p.stockBase + deltaBase,
                 stockValue = p.stockValue + deltaValue,
             ))
+        }
+    }
+
+    override suspend fun addAlias(productId: String, alias: String) {
+        val trimmed = alias.trim()
+        if (trimmed.isEmpty()) return
+        val normalized = NameNormalizer.normalize(trimmed)
+        products.update { map ->
+            val current = map[productId] ?: return@update map
+            if (current.aliases.any { NameNormalizer.normalize(it) == normalized }) return@update map
+            map + (productId to current.copy(aliases = current.aliases + trimmed))
         }
     }
 

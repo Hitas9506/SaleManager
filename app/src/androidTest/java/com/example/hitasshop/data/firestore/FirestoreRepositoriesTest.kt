@@ -205,4 +205,12 @@ class FirestoreRepositoriesTest {
         assertEquals(ImportCommitResult.Applied(0), second)
         assertEquals(1000L, products.get("p1")!!.stockBase)
     }
+
+    @Test
+    fun addAliasUsesArrayUnionAndKeepsOneCopy() = runBlocking {
+        products.upsert(wire())
+        products.addAlias("p1", "dd 2.5")
+        products.addAlias("p1", "dd 2.5")
+        assertEquals(listOf("dd 2.5"), products.get("p1")!!.aliases)
+    }
 }

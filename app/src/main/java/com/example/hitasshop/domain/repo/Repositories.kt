@@ -43,6 +43,7 @@ interface ProductRepository {
     suspend fun upsert(product: Product): String
     suspend fun updateDetails(product: Product)
     suspend fun createMissing(products: List<Product>): Int
+    suspend fun addAlias(productId: String, alias: String)
     suspend fun adjustStock(productId: String, deltaBase: Long, deltaValue: Long, note: String)
 }
 

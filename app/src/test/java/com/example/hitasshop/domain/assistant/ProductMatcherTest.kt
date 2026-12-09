@@ -45,4 +45,28 @@ class ProductMatcherTest {
     fun `normalize keeps diacritics and collapses spaces`() {
         assertEquals("dây điện 2.5", NameNormalizer.normalize("  DÂY   điện 2.5 "))
     }
+
+    @Test
+    fun `rank gives 1 for exact name or exact alias`() {
+        val aliased = wire.copy(aliases = listOf("dd 2.5"))
+        assertEquals(1.0, ProductMatcher.rank("Dây điện 2.5", listOf(aliased)).single().score, 1e-9)
+        assertEquals(1.0, ProductMatcher.rank("dd 2.5", listOf(aliased)).single().score, 1e-9)
+    }
+
+    @Test
+    fun `rank orders by jaccard`() {
+        val aliased = wire.copy(aliases = listOf("dd 2.5"))
+        val double = wire.copy(id = "p2", name = "Dây điện 2.5 đôi", aliases = emptyList())
+        val r = ProductMatcher.rank("day dien", listOf(double, aliased))
+        assertEquals(listOf("p1", "p2"), r.map { it.product.id })
+        assertEquals(2.0 / 3, r[0].score, 1e-9)
+        assertEquals(0.5, r[1].score, 1e-9)
+    }
+
+    @Test
+    fun `search also looks in aliases`() {
+        val aliased = wire.copy(aliases = listOf("dd 2.5"))
+        val other = wire.copy(id = "x", name = "Ổ cắm", category = "Khác", aliases = emptyList())
+        assertEquals(listOf("p1"), ProductMatcher.search("dd", listOf(aliased, other)).map { it.id })
+    }
 }
