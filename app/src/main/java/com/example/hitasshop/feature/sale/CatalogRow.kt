@@ -83,7 +83,7 @@ fun CatalogRow(
                     Text(
                         text = if (item.outOfStock) "Hết hàng" else "Còn ${item.stockText}",
                         style = MaterialTheme.typography.bodySmall.copy(
-                            color = if (item.outOfStock) HitasColors.Danger else HitasColors.InkMuted,
+                            color = if (item.outOfStock) HitasColors.Danger else HitasColors.Ink,
                             fontWeight = if (item.outOfStock) FontWeight.SemiBold else FontWeight.Normal,
                         ),
                         maxLines = 1,
@@ -93,8 +93,8 @@ fun CatalogRow(
                 Text(
                     text = item.priceText,
                     style = TabularNumberStyle.copy(
-                        color = HitasColors.Accent,
-                        fontWeight = FontWeight.SemiBold,
+                        color = HitasColors.Ink,
+                        fontWeight = FontWeight.Bold,
                     ),
                     maxLines = 1,
                     softWrap = false,

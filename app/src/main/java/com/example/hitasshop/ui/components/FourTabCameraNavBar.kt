@@ -98,6 +98,7 @@ fun FourTabCameraNavBar(
     ) {
         GlassSurface(
             shape = RoundedCornerShape(GlassTokens.TabBarCorner),
+            hazeState = LocalHazeState.current,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(GlassTokens.TabBarHeight),
@@ -136,6 +137,7 @@ fun FourTabCameraNavBar(
         GlassSurface(
             shape = CircleShape,
             tint = GlassTint.Red,
+            hazeState = LocalHazeState.current,
             modifier = Modifier
                 .size(GlassTokens.CenterScanSize)
                 .minimumInteractiveComponentSize()
@@ -169,31 +171,20 @@ private fun FourTabItem(
     val contentColor = if (selected) HitasColors.Accent else HitasColors.Ink
     val bgColor = if (selected) HitasColors.AccentTint else Color.Transparent
 
-    Column(
+    Box(
         modifier = modifier
             .fillMaxHeight()
             .clip(shape)
             .background(bgColor)
             .selectable(selected = selected, role = Role.Tab, onClick = onClick)
             .padding(horizontal = 4.dp, vertical = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
+        contentAlignment = Alignment.Center,
     ) {
         Icon(
             imageVector = tab.icon,
-            contentDescription = null,
+            contentDescription = tab.label,
             tint = contentColor,
-            modifier = Modifier.size(20.dp),
-        )
-        Spacer(Modifier.height(2.dp))
-        Text(
-            text = tab.label,
-            color = contentColor,
-            fontSize = 11.sp,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.size(24.dp),
         )
     }
 }

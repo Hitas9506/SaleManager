@@ -71,6 +71,7 @@ import com.example.hitasshop.ui.components.GlassPillButton
 import com.example.hitasshop.ui.components.HitasAlertBanner
 import com.example.hitasshop.ui.components.HitasCard
 import com.example.hitasshop.ui.components.HitasPrimaryButton
+import com.example.hitasshop.ui.components.HitasSnackbarHost
 import com.example.hitasshop.ui.components.SearchField
 import com.example.hitasshop.ui.components.SwipeDeleteRow
 import com.example.hitasshop.ui.components.VndVisualTransformation
@@ -422,7 +423,7 @@ fun PurchaseScreen(
                 )
 
                 state.error?.let { HitasAlertBanner(text = it) }
-                SnackbarHost(hostState = snackbarHostState)
+                HitasSnackbarHost(hostState = snackbarHostState)
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),

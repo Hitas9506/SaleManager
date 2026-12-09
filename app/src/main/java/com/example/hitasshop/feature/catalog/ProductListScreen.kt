@@ -60,6 +60,7 @@ import com.example.hitasshop.ui.components.ConfirmActionDialog
 import com.example.hitasshop.ui.components.FilterActionButton
 import com.example.hitasshop.ui.components.GlassCircleButton
 import com.example.hitasshop.ui.components.HitasCard
+import com.example.hitasshop.ui.components.HitasSnackbarHost
 import com.example.hitasshop.ui.components.LocalHazeState
 import com.example.hitasshop.ui.components.SearchField
 import com.example.hitasshop.ui.components.StatusDot
@@ -306,7 +307,7 @@ fun ProductListScreen(
                             Text(
                                 text = priceLabel,
                                 style = TabularNumberStyle.copy(
-                                    color = if (retailPrice != null) HitasColors.Accent else HitasColors.InkMuted,
+                                    color = HitasColors.Ink,
                                     fontWeight = FontWeight.Bold,
                                 ),
                                 textAlign = TextAlign.End,
@@ -320,11 +321,11 @@ fun ProductListScreen(
             }
         }
 
-        SnackbarHost(
+        HitasSnackbarHost(
             hostState = snackbarHostState,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(bottom = navBottom + 100.dp, start = 16.dp, end = 16.dp),
+                .padding(bottom = navBottom + 162.dp, start = 16.dp, end = 16.dp),
         )
     }
 

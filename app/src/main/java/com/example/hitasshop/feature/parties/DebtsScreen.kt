@@ -182,7 +182,7 @@ fun DebtsScreen(
             Text(
                 text = totalLabel,
                 style = TabularNumberStyle.copy(fontWeight = FontWeight.SemiBold),
-                color = if (state.total > 0L) HitasColors.Accent else HitasColors.InkMuted,
+                color = HitasColors.Ink,
             )
             if (state.segment == PartySegment.SUPPLIERS && onOpenPriceImport != null) {
                 TextButton(onClick = onOpenPriceImport) {
@@ -317,7 +317,7 @@ private fun PartyDebtRowCard(
                     Text(
                         text = if (row.balance > 0L) "${VndFormat.format(row.balance)} đ" else "0 đ",
                         style = TabularNumberStyle.copy(fontWeight = FontWeight.Bold),
-                        color = if (row.balance > 0L) HitasColors.Accent else HitasColors.InkMuted,
+                        color = HitasColors.Ink,
                     )
                 }
                 OutlinedButton(

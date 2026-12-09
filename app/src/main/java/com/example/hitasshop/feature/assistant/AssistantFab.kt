@@ -13,6 +13,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.hitasshop.ui.components.GlassSurface
+import com.example.hitasshop.ui.components.LocalHazeState
 import com.example.hitasshop.ui.components.SparkleVector
 import com.example.hitasshop.ui.theme.HitasColors
 
@@ -24,6 +25,7 @@ fun AssistantFab(
     if (!visible) return
     GlassSurface(
         shape = CircleShape,
+        hazeState = LocalHazeState.current,
         modifier = Modifier
             .testTag("assistant_fab")
             .size(52.dp)

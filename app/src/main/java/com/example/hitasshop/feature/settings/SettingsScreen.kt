@@ -49,6 +49,7 @@ import com.example.hitasshop.ui.components.GlassCircleButton
 import com.example.hitasshop.ui.components.GlassSurface
 import com.example.hitasshop.ui.components.HitasCard
 import com.example.hitasshop.ui.components.HitasPrimaryButton
+import com.example.hitasshop.ui.components.HitasSnackbarHost
 import com.example.hitasshop.ui.components.QrCodeView
 import com.example.hitasshop.ui.components.liquidGlassBackdrop
 import com.example.hitasshop.ui.theme.HitasColors
@@ -233,7 +234,10 @@ fun SettingsScreen(
             Spacer(Modifier.height(12.dp))
         }
 
-        SnackbarHost(hostState = snackbarHostState)
+        HitasSnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier.padding(16.dp),
+        )
     }
 
     if (showBankSheet) {

@@ -23,6 +23,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.hitasshop.ui.components.GlassSurface
+import com.example.hitasshop.ui.components.LocalHazeState
 import com.example.hitasshop.ui.components.StatusDot
 import com.example.hitasshop.ui.theme.GlassTint
 import com.example.hitasshop.ui.theme.HitasColors
@@ -41,6 +42,7 @@ fun CartBar(
     val shape = RoundedCornerShape(28.dp)
     GlassSurface(
         shape = shape,
+        hazeState = LocalHazeState.current,
         modifier = modifier
             .fillMaxWidth()
             .minimumInteractiveComponentSize()

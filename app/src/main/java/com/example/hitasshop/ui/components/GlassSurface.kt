@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
@@ -69,8 +70,9 @@ fun GlassSurface(
     shape: Shape,
     modifier: Modifier = Modifier,
     tint: GlassTint = GlassTint.Neutral,
-    hazeState: HazeState? = LocalHazeState.current,
+    hazeState: HazeState? = null,
     enabled: Boolean = true,
+    contentAlignment: Alignment = Alignment.Center,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val context = LocalContext.current
@@ -155,7 +157,11 @@ fun GlassSurface(
         .border(GlassTokens.InnerHighlightWidth, innerHighlightBrush, shape)
         .border(GlassTokens.OuterBorderWidth, GlassTokens.OuterBorderColor, shape)
 
-    Box(modifier = baseModifier, content = content)
+    Box(
+        modifier = baseModifier,
+        contentAlignment = contentAlignment,
+        content = content,
+    )
 }
 
 /**

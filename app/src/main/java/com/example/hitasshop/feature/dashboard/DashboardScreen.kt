@@ -65,6 +65,7 @@ import com.example.hitasshop.ui.components.GlassCircleButton
 import com.example.hitasshop.ui.components.GlassSurface
 import com.example.hitasshop.ui.components.HitasAlertBanner
 import com.example.hitasshop.ui.components.HitasCard
+import com.example.hitasshop.ui.components.HitasSnackbarHost
 import com.example.hitasshop.ui.components.LocalHazeState
 import com.example.hitasshop.ui.components.StatusDot
 import com.example.hitasshop.ui.components.SwipeDeleteRow
@@ -132,19 +133,11 @@ fun DashboardScreen(
                     Text(viewModel.dateLabel, style = MaterialTheme.typography.bodySmall, color = HitasColors.Ink)
                     Text("Tổng quan", style = MaterialTheme.typography.headlineLarge, color = HitasColors.Ink)
                 }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    GlassCircleButton(
-                        onClick = onOpenSettings,
-                        icon = Icons.Default.Settings,
-                        contentDescription = "Cài đặt chuyển khoản",
-                    )
-                    TextButton(onClick = onSignOut) {
-                        Text("Đăng xuất", color = HitasColors.Ink, fontWeight = FontWeight.Medium)
-                    }
-                }
+                GlassCircleButton(
+                    onClick = onOpenSettings,
+                    icon = Icons.Default.Settings,
+                    contentDescription = "Cài đặt chuyển khoản",
+                )
             }
         }
 
@@ -231,7 +224,7 @@ fun DashboardScreen(
                         style = TabularNumberStyle.copy(
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold,
-                            color = if (totalReceivable > 0L) HitasColors.Accent else HitasColors.Ink,
+                            color = HitasColors.Ink,
                         ),
                     )
                     Spacer(Modifier.height(4.dp))
@@ -343,11 +336,11 @@ fun DashboardScreen(
         }
     }
 
-    SnackbarHost(
+    HitasSnackbarHost(
         hostState = snackbarHostState,
         modifier = Modifier
             .align(Alignment.BottomCenter)
-            .padding(bottom = navBottom + 100.dp, start = 16.dp, end = 16.dp),
+            .padding(bottom = navBottom + 162.dp, start = 16.dp, end = 16.dp),
     )
     }
 

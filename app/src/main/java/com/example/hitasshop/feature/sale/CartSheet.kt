@@ -57,6 +57,7 @@ import com.example.hitasshop.ui.components.ConfirmActionDialog
 import com.example.hitasshop.ui.components.HitasAlertBanner
 import com.example.hitasshop.ui.components.HitasCard
 import com.example.hitasshop.ui.components.HitasPrimaryButton
+import com.example.hitasshop.ui.components.HitasSnackbarHost
 import com.example.hitasshop.ui.components.PaymentMethodDialog
 import com.example.hitasshop.ui.components.SwipeDeleteRow
 import com.example.hitasshop.ui.components.TransferQrDialog
@@ -194,9 +195,9 @@ fun CartSheet(
                                 border = BorderStroke(0.5.dp, HitasColors.Accent),
                             ) {
                                 Text(
-                                    text = "${VndFormat.format(line.unitPrice)}đ/${line.unitName}",
+                                    text = "${VndFormat.format(line.unitPrice)} đ/${line.unitName}",
                                     style = TabularNumberStyle.copy(
-                                        color = HitasColors.OnAccentTint,
+                                        color = HitasColors.Ink,
                                         fontWeight = FontWeight.SemiBold,
                                     ),
                                     maxLines = 1,
@@ -241,7 +242,7 @@ fun CartSheet(
                 color = HitasColors.Ink,
             )
 
-            SnackbarHost(hostState = snackbarHostState)
+            HitasSnackbarHost(hostState = snackbarHostState)
 
             if (state.preview is SaleOutcome.Rejected) {
                 HitasAlertBanner(text = SaleErrorText.of(state.preview.error, productMap))

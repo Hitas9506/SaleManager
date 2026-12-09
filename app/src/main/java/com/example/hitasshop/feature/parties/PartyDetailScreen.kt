@@ -47,6 +47,7 @@ import com.example.hitasshop.ui.components.GlassCircleButton
 import com.example.hitasshop.ui.components.HitasAlertBanner
 import com.example.hitasshop.ui.components.HitasCard
 import com.example.hitasshop.ui.components.HitasPrimaryButton
+import com.example.hitasshop.ui.components.HitasSnackbarHost
 import com.example.hitasshop.ui.components.OutlinedPillButton
 import com.example.hitasshop.ui.components.SwipeDeleteRow
 import com.example.hitasshop.ui.components.VndVisualTransformation
@@ -175,7 +176,7 @@ fun PartyDetailScreen(
         }
     }
 
-    SnackbarHost(
+    HitasSnackbarHost(
         hostState = snackbarHostState,
         modifier = Modifier
             .align(Alignment.BottomCenter)
