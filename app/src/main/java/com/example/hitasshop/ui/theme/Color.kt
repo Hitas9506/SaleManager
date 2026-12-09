@@ -5,7 +5,7 @@ import androidx.compose.ui.graphics.Color
 object HitasColors {
     // Base
     val Background = Color(0xFFF5F0E6)
-    val Surface = Color(0xFFFFFCF5)
+    val Surface = Color(0xFFFFFFFF)
     val SurfaceMuted = Color(0xFFF1EADD)
     val SurfaceSubtle = Color(0xFFE9E1D3)
     val Ink = Color(0xFF141414)
@@ -46,7 +46,7 @@ object HitasColors {
     // Quick-action & fallback tints
     val PinkTint = Color(0xFFFBE6E7)
     val PurpleTint = Color(0xFFEDE6FB)
-    val GlassFallbackSurface = Color(0xFFFFFCF5)
+    val GlassFallbackSurface = Color(0xFFFFFFFF)
     val GlassOuterBorder = Color(0xFF141414).copy(alpha = 0.08f)
 }
 

@@ -35,6 +35,9 @@ import com.example.hitasshop.feature.parties.PartyDetailScreen
 import com.example.hitasshop.feature.parties.SupplierEditScreen
 import com.example.hitasshop.feature.purchase.PurchaseScreen
 import com.example.hitasshop.feature.sale.SaleScreen
+import com.example.hitasshop.feature.slip.PendingCartHostViewModel
+import com.example.hitasshop.feature.slip.PendingSaleLines
+import com.example.hitasshop.feature.slip.SlipScanScreen
 import com.example.hitasshop.ui.components.FourTabCameraNavBar
 import com.example.hitasshop.ui.components.FourTabs
 import com.example.hitasshop.ui.components.ProvideGlassEnvironment
@@ -73,19 +76,29 @@ class StoreSeedViewModel @Inject constructor(
 }
 
 @Composable
-fun StoreNavigation(onSignOut: () -> Unit = {}, seedViewModel: StoreSeedViewModel = hiltViewModel()) {
+fun StoreNavigation(
+    onSignOut: () -> Unit = {},
+    seedViewModel: StoreSeedViewModel = hiltViewModel(),
+    pendingCartHost: PendingCartHostViewModel = hiltViewModel(),
+) {
     LaunchedEffect(Unit) { seedViewModel.seed() }
-    StoreNavigationShell(onSignOut = onSignOut)
+    StoreNavigationShell(
+        onSignOut = onSignOut,
+        pendingSaleLines = pendingCartHost.pending,
+    )
 }
 
 @Composable
 internal fun StoreNavigationShell(
     onSignOut: () -> Unit = {},
-    saleContent: @Composable (onAddCustomer: () -> Unit, onAddProduct: () -> Unit, onSaved: (String) -> Unit) -> Unit = { onAddCustomer, onAddProduct, onSaved ->
+    pendingSaleLines: PendingSaleLines? = null,
+    saleContent: @Composable (onAddCustomer: () -> Unit, onAddProduct: () -> Unit, onOpenScan: () -> Unit, onSaved: (String) -> Unit) -> Unit = { onAddCustomer, onAddProduct, onOpenScan, onSaved ->
         SaleScreen(
             onAddCustomer = onAddCustomer,
             onAddProduct = onAddProduct,
+            onOpenScan = onOpenScan,
             onSaved = onSaved,
+            pendingSaleLines = pendingSaleLines,
         )
     },
     stockContent: @Composable (
@@ -126,6 +139,12 @@ internal fun StoreNavigationShell(
             onSignOut = signOut,
         )
     },
+    scanContent: @Composable (onBack: () -> Unit, onLoadedToCart: () -> Unit) -> Unit = { onBack, onLoadedToCart ->
+        SlipScanScreen(
+            onBack = onBack,
+            onLoadedToCart = onLoadedToCart,
+        )
+    },
     priceImportContent: @Composable (onOpenStockImport: () -> Unit, onBack: () -> Unit) -> Unit = { onOpenStockImport, onBack ->
         PriceImportScreen(onOpenStockImport = onOpenStockImport, onBack = onBack)
     },
@@ -139,21 +158,49 @@ internal fun StoreNavigationShell(
     val topRoutes = remember { FourTabs.map { it.route }.toSet() }
     val hazeState = remember { HazeState() }
 
+    val navigateToTab: (String) -> Unit = { target ->
+        navController.navigate(target) {
+            popUpTo("overview") { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+
     ProvideGlassEnvironment(hazeState = hazeState) {
         Box(modifier = Modifier.fillMaxSize()) {
             NavHost(
                 navController = navController,
-                startDestination = "sale",
+                startDestination = "overview",
                 modifier = Modifier.fillMaxSize(),
             ) {
                 composable("assistant") {
-                    AssistantScreen(onBack = { navController.popBackStack() })
+                    AssistantScreen(
+                        onBack = { navController.popBackStack() },
+                        onOpenProduct = { id -> navController.navigate("product/$id") },
+                    )
+                }
+                composable("overview") {
+                    overviewContent(
+                        { navController.navigate("import/prices") },
+                        { navController.navigate("purchase") },
+                        { navigateToTab("debts") },
+                        { number -> navController.navigate("invoice/$number") },
+                        { navigateToTab("stock") },
+                        onSignOut,
+                    )
                 }
                 composable("sale") {
                     saleContent(
                         { navController.navigate("customer/new") },
                         { navController.navigate("product/new") },
+                        { navController.navigate("sale/scan") },
                         { number -> navController.navigate("invoice/$number") },
+                    )
+                }
+                composable("sale/scan") {
+                    scanContent(
+                        { navController.popBackStack() },
+                        { navigateToTab("sale") },
                     )
                 }
                 composable("stock") {
@@ -169,16 +216,6 @@ internal fun StoreNavigationShell(
                     debtsContent(
                         { type, id -> navController.navigate("party/${type.name}/$id") },
                         { navController.navigate("import/prices") },
-                    )
-                }
-                composable("overview") {
-                    overviewContent(
-                        { navController.navigate("import/prices") },
-                        { navController.navigate("purchase") },
-                        { navController.navigate("debts") },
-                        { number -> navController.navigate("invoice/$number") },
-                        { navController.navigate("stock") },
-                        onSignOut,
                     )
                 }
                 composable("purchase") {
@@ -249,29 +286,17 @@ internal fun StoreNavigationShell(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .navigationBarsPadding()
-                        .padding(end = 16.dp, bottom = 110.dp),
+                        .padding(end = 16.dp, bottom = 104.dp),
                 ) {
                     AssistantFab(
-                        visible = route != "sale",
+                        visible = route != "sale" && route != "sale/scan",
                         onClick = { navController.navigate("assistant") },
                     )
                 }
                 FourTabCameraNavBar(
                     currentRoute = route,
-                    onSelectRoute = { target ->
-                        navController.navigate(target) {
-                            popUpTo("sale") { saveState = true }
-                            launchSingleTop = true
-                            restoreState = true
-                        }
-                    },
-                    onCameraClick = {
-                        navController.navigate("sale") {
-                            popUpTo("sale") { saveState = true }
-                            launchSingleTop = true
-                            restoreState = true
-                        }
-                    },
+                    onSelectRoute = navigateToTab,
+                    onCameraClick = { navController.navigate("sale/scan") },
                     modifier = Modifier.align(Alignment.BottomCenter),
                 )
             }

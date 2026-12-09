@@ -1,6 +1,10 @@
 package com.example.hitasshop.feature
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Text
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -74,10 +78,11 @@ class NavigationTabsTest {
 
         rule.setContent {
             StoreNavigationShell(
-                saleContent = { onAddCustomer, onAddProduct, onSaved ->
+                saleContent = { onAddCustomer, onAddProduct, onOpenScan, onSaved ->
                     SaleScreen(
                         onAddCustomer = onAddCustomer,
                         onAddProduct = onAddProduct,
+                        onOpenScan = onOpenScan,
                         onSaved = onSaved,
                         viewModel = saleVm,
                     )
@@ -101,7 +106,14 @@ class NavigationTabsTest {
                     )
                 },
                 overviewContent = { _, _, _, _, _, _ ->
-                    Text("Tổng quan")
+                    Box(Modifier.fillMaxSize().testTag("overview_screen")) {
+                        Text("Tổng quan")
+                    }
+                },
+                scanContent = { _, _ ->
+                    Box(Modifier.fillMaxSize().testTag("slip_scan_screen")) {
+                        Text("Quét phiếu")
+                    }
                 },
                 priceImportContent = { onOpenStockImport, onBack ->
                     PriceImportScreen(
@@ -121,23 +133,28 @@ class NavigationTabsTest {
     }
 
     @Test
-    fun fourTabsAndAppOpensOnSale() {
+    fun fourTabsAndAppOpensOnOverviewFirst() {
         mountShell()
-        listOf("tab_sale", "tab_stock", "tab_debts", "tab_overview").forEach {
+        listOf("tab_overview", "tab_sale", "tab_stock", "tab_debts").forEach {
             rule.onNodeWithTag(it).assertIsDisplayed()
         }
+        rule.onNodeWithTag("overview_screen").assertIsDisplayed()
+        rule.onNodeWithTag("tab_sale").performClick()
         rule.onNodeWithTag("sale_search").assertIsDisplayed()
     }
 
     @Test
-    fun cameraButtonStaysInTheMiddleOfTheFourTabs() {
+    fun cameraButtonStaysInTheMiddleAndOpensSlipScan() {
         mountShell()
-        rule.onNodeWithTag("nav_camera_button").assertIsDisplayed()
+        rule.onNodeWithTag("nav_camera_button").assertIsDisplayed().performClick()
+        rule.onNodeWithTag("slip_scan_screen").assertIsDisplayed()
     }
 
     @Test
     fun assistantButtonIsHiddenOnSaleAndShownOnOtherTabs() {
         mountShell()
+        rule.onNodeWithTag("assistant_fab").assertIsDisplayed()
+        rule.onNodeWithTag("tab_sale").performClick()
         rule.onNodeWithTag("assistant_fab").assertDoesNotExist()
         listOf("tab_stock", "tab_debts", "tab_overview").forEach { tab ->
             rule.onNodeWithTag(tab).performClick()

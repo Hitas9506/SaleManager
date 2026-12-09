@@ -15,7 +15,7 @@ object GlassTokens {
     val OuterBorderWidth = 0.5.dp
     val InnerHighlightWidth = 1.dp
 
-    val NeutralGlassBackground = Color(0xFFFFFCF5).copy(alpha = 0.90f)
+    val NeutralGlassBackground = Color(0xFFFFFFFF).copy(alpha = 0.96f)
     val RedGlassBackground = Color(0xFFC0232D).copy(alpha = 0.84f)
     val BlackGlassBackground = Color(0xFF141414).copy(alpha = 0.84f)
 

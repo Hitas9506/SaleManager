@@ -118,7 +118,13 @@ fun HitasCard(
             Column(modifier = Modifier.padding(contentPadding), content = content)
         }
     } else {
-        GlassSurface(modifier = cardModifier, shape = shape, tint = GlassTint.Neutral) {
+        Surface(
+            modifier = cardModifier,
+            shape = shape,
+            color = HitasColors.Surface,
+            border = BorderStroke(0.5.dp, HitasColors.Border),
+            shadowElevation = 2.dp,
+        ) {
             Column(modifier = Modifier.padding(contentPadding), content = content)
         }
     }

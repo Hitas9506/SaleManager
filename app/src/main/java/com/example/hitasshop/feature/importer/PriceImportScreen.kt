@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -19,7 +20,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.hitasshop.domain.VndFormat
 import com.example.hitasshop.domain.import.ImportRow
+import com.example.hitasshop.ui.components.FilterChip
 import com.example.hitasshop.ui.components.HitasAlertBanner
 import com.example.hitasshop.ui.components.HitasCard
 import com.example.hitasshop.ui.components.HitasPrimaryButton
@@ -78,7 +79,8 @@ fun PriceImportScreen(
             .fillMaxSize()
             .testTag("price_import_screen")
             .background(HitasColors.Background)
-            .statusBarsPadding(),
+            .statusBarsPadding()
+            .navigationBarsPadding(),
     ) {
         Row(
             modifier = Modifier
@@ -105,9 +107,9 @@ fun PriceImportScreen(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 state.suppliers.forEach { sup ->
                     FilterChip(
+                        text = sup.name,
                         selected = (selectedSupId.ifEmpty { state.selectedSupplierId }) == sup.id,
                         onClick = { selectedSupId = sup.id },
-                        label = { Text(sup.name) },
                     )
                 }
             }

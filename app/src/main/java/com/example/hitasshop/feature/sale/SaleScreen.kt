@@ -31,7 +31,11 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,6 +50,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.hitasshop.domain.VndFormat
 import com.example.hitasshop.domain.catalog.StockFilter
 import com.example.hitasshop.feature.purchase.SubmitResult
+import com.example.hitasshop.feature.slip.PendingSaleLines
 import com.example.hitasshop.ui.components.FilterChip
 import com.example.hitasshop.ui.components.HitasCard
 import com.example.hitasshop.ui.components.LocalHazeState
@@ -60,8 +65,24 @@ fun SaleScreen(
     onAddProduct: () -> Unit = {},
     onOpenScan: (() -> Unit)? = null,
     onSaved: (String) -> Unit = {},
+    pendingSaleLines: PendingSaleLines? = null,
     viewModel: SaleViewModel = hiltViewModel(),
 ) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, pendingSaleLines) {
+        pendingSaleLines?.consume()?.let { payload ->
+            viewModel.loadLines(payload.lines, payload.customerName)
+        }
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                pendingSaleLines?.consume()?.let { payload ->
+                    viewModel.loadLines(payload.lines, payload.customerName)
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     val state by viewModel.state.collectAsState()
     val scope = rememberCoroutineScope()
     var cartOpen by remember { mutableStateOf(false) }
@@ -221,10 +242,17 @@ fun SaleScreen(
             }
         }
 
+        val customerSummary = buildString {
+            append(selectedCustomer?.name ?: "Khách vãng lai")
+            append(" · ")
+            append(if (state.onCredit && state.debt > 0L) "Nợ ${VndFormat.format(state.debt)}đ" else "Thu đủ")
+        }
         CartBar(
             lineCount = state.lineCount,
             totalText = "${VndFormat.format(state.total)}đ",
             onOpen = { cartOpen = true },
+            subtitle = customerSummary,
+            actionLabel = "Xem giỏ",
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()

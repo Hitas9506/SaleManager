@@ -37,6 +37,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.hitasshop.ui.components.FilterChip
 import com.example.hitasshop.ui.components.HitasCard
+import com.example.hitasshop.ui.components.StatusDot
 import com.example.hitasshop.ui.theme.HitasColors
 import com.example.hitasshop.ui.theme.TabularNumberStyle
 
@@ -68,7 +69,14 @@ fun CatalogRow(
                     style = MaterialTheme.typography.titleMedium,
                 )
                 Spacer(Modifier.height(2.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    StatusDot(
+                        color = if (item.outOfStock) HitasColors.Accent else HitasColors.Positive,
+                        size = 6.dp,
+                    )
                     Text(
                         text = if (item.outOfStock) "Hết hàng" else "Còn ${item.stockText}",
                         style = MaterialTheme.typography.bodySmall.copy(
@@ -77,10 +85,10 @@ fun CatalogRow(
                         ),
                     )
                     Text(
-                        text = item.priceText,
+                        text = "· ${item.priceText}",
                         style = TabularNumberStyle.copy(
-                            color = HitasColors.Ink,
-                            fontWeight = FontWeight.Medium,
+                            color = HitasColors.Accent,
+                            fontWeight = FontWeight.SemiBold,
                         ),
                     )
                 }

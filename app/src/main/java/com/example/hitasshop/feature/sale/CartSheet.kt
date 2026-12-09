@@ -92,7 +92,7 @@ fun CartSheet(
             ) {
                 itemsIndexed(state.lines) { idx, line ->
                     val belowCost = line.productId in belowCostIds
-                    HitasCard(isWarning = belowCost) {
+                    HitasCard {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -151,11 +151,21 @@ fun CartSheet(
                             )
                         }
                         if (belowCost) {
-                            Text(
-                                text = "Giá thấp hơn giá vốn. Vẫn bán được.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = HitasColors.Accent,
-                            )
+                            Spacer(Modifier.height(6.dp))
+                            androidx.compose.material3.Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = HitasColors.WarningTint,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(
+                                    text = "Giá thấp hơn giá vốn. Vẫn bán được.",
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        color = HitasColors.OnWarningTint,
+                                        fontWeight = FontWeight.Medium,
+                                    ),
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                )
+                            }
                         }
                     }
                 }

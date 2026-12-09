@@ -1,5 +1,6 @@
 package com.example.hitasshop.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -21,6 +22,7 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
@@ -42,10 +44,10 @@ import com.example.hitasshop.ui.theme.GlassTokens
 import com.example.hitasshop.ui.theme.HitasColors
 
 val FourTabs = listOf(
+    NavTab("overview", "Tổng quan", Icons.Default.Home),
     NavTab("sale", "Bán", Icons.Default.ShoppingCart),
     NavTab("stock", "Kho", Icons.AutoMirrored.Filled.List),
     NavTab("debts", "Công nợ", Icons.Default.Person),
-    NavTab("overview", "Tổng quan", Icons.Default.Home),
 )
 
 private val CameraVector: ImageVector by lazy {
@@ -88,12 +90,14 @@ fun FourTabCameraNavBar(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(start = 16.dp, end = 16.dp, bottom = 26.dp),
+            .padding(start = 16.dp, end = 16.dp, bottom = 20.dp),
         contentAlignment = Alignment.Center,
     ) {
-        GlassSurface(
+        Surface(
             shape = RoundedCornerShape(GlassTokens.TabBarCorner),
-            tint = GlassTint.Neutral,
+            color = HitasColors.Surface.copy(alpha = 0.96f),
+            border = BorderStroke(0.5.dp, HitasColors.Border),
+            shadowElevation = 8.dp,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(GlassTokens.TabBarHeight),
@@ -115,7 +119,7 @@ fun FourTabCameraNavBar(
                             .testTag("tab_${tab.route}"),
                     )
                 }
-                Spacer(Modifier.weight(1f))
+                Spacer(Modifier.weight(0.9f))
                 FourTabs.drop(2).forEach { tab ->
                     FourTabItem(
                         tab = tab,
@@ -181,6 +185,7 @@ private fun FourTabItem(
             tint = contentColor,
             modifier = Modifier.size(20.dp),
         )
+        Spacer(Modifier.height(2.dp))
         Text(
             text = tab.label,
             color = contentColor,

@@ -10,22 +10,19 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -42,19 +39,23 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.example.hitasshop.domain.PriceResolver
 import com.example.hitasshop.domain.VndFormat
+import com.example.hitasshop.domain.catalog.DefaultUnit
 import com.example.hitasshop.domain.catalog.StockFilter
+import com.example.hitasshop.domain.model.PriceTier
+import com.example.hitasshop.ui.components.CategorySwatch
 import com.example.hitasshop.ui.components.FilterChip
 import com.example.hitasshop.ui.components.GlassCircleButton
 import com.example.hitasshop.ui.components.HitasCard
 import com.example.hitasshop.ui.components.LocalHazeState
 import com.example.hitasshop.ui.components.SearchField
+import com.example.hitasshop.ui.components.StatusDot
 import com.example.hitasshop.ui.theme.HitasColors
 import com.example.hitasshop.ui.theme.TabularNumberStyle
 import dev.chrisbanes.haze.hazeSource
@@ -93,7 +94,7 @@ fun ProductListScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("Kho hàng", style = MaterialTheme.typography.headlineMedium)
+                Text("Kho hàng", style = MaterialTheme.typography.headlineLarge)
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -136,7 +137,7 @@ fun ProductListScreen(
             SearchField(
                 value = state.query,
                 onValueChange = viewModel::setQuery,
-                placeholder = "Tìm tên hàng, mã...",
+                placeholder = "Tìm hàng, mã nhà cung cấp",
                 modifier = Modifier.padding(horizontal = 16.dp),
             )
 
@@ -184,94 +185,92 @@ fun ProductListScreen(
             ) {
                 items(state.rows, key = { it.product.id }) { row ->
                     val p = row.product
-                    val costUnit = p.currentCost?.let { c -> p.units.find { it.id == c.unitId }?.name }
-                    val costLabel = p.currentCost?.let { c ->
-                        "${VndFormat.format(c.amount)} đ" + (costUnit?.let { "/$it" } ?: "")
-                    } ?: "Chưa có giá vốn"
-                    val isAlert = row.negativeStock || p.stockBase <= 0L
-                    val fillFraction = when {
-                        p.stockBase <= 0L -> 0.12f
-                        p.stockBase >= 2000L -> 0.85f
-                        else -> (p.stockBase / 2500f).coerceIn(0.18f, 0.85f)
+                    val defaultUnit = if (p.units.isNotEmpty()) DefaultUnit.pick(p, PriceTier.RETAIL) else null
+                    val retailPrice = defaultUnit?.let { PriceResolver.price(p, it.id, PriceTier.RETAIL) }
+                    val priceLabel = when {
+                        retailPrice != null && defaultUnit != null ->
+                            if (p.units.size > 1) "${VndFormat.format(retailPrice)}đ/${defaultUnit.name}"
+                            else "${VndFormat.format(retailPrice)}đ"
+                        p.currentCost != null -> {
+                            val uName = p.units.find { it.id == p.currentCost.unitId }?.name
+                            "${VndFormat.format(p.currentCost.amount)}đ" + (uName?.let { "/$it" } ?: "")
+                        }
+                        else -> "Chưa có giá"
                     }
 
-                    HitasCard(onClick = { onEdit(p.id) }) {
+                    HitasCard(
+                        onClick = { onEdit(p.id) },
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                    ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            Text(
-                                text = p.name,
-                                style = MaterialTheme.typography.titleMedium,
+                            CategorySwatch(
+                                category = p.category,
+                                name = p.name,
+                                size = 44.dp,
+                                cornerRadius = 12.dp,
+                            )
+
+                            Column(
                                 modifier = Modifier.weight(1f),
-                            )
-                            Text(
-                                text = costLabel,
-                                style = TabularNumberStyle,
-                                textAlign = TextAlign.End,
-                                modifier = Modifier.padding(start = 8.dp),
-                            )
-                        }
-                        Spacer(Modifier.height(8.dp))
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(4.dp)
-                                .clip(CircleShape)
-                                .background(HitasColors.SurfaceMuted),
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth(fillFraction)
-                                    .fillMaxHeight()
-                                    .clip(CircleShape)
-                                    .background(if (isAlert) HitasColors.Accent else HitasColors.Positive),
-                            )
-                        }
-                        Spacer(Modifier.height(8.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            if (isAlert) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = HitasColors.AccentTint,
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Text(
+                                    text = p.name,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = HitasColors.Ink,
+                                )
+                                when {
+                                    row.negativeStock -> Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = HitasColors.WarningTint,
                                     ) {
-                                        Icon(
-                                            Icons.Default.Warning,
-                                            contentDescription = "Cảnh báo tồn",
-                                            tint = HitasColors.OnAccentTint,
-                                            modifier = Modifier.size(13.dp),
-                                        )
                                         Text(
-                                            text = if (row.negativeStock) "Còn ${row.stockText}" else "Hết hàng",
+                                            text = "Tồn âm: ${row.stockText}, cần kiểm tra",
                                             style = MaterialTheme.typography.bodySmall.copy(
-                                                color = HitasColors.OnAccentTint,
+                                                color = HitasColors.OnWarningTint,
+                                                fontWeight = FontWeight.Medium,
+                                            ),
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                        )
+                                    }
+                                    p.stockBase <= 0L -> Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        StatusDot(color = HitasColors.Accent, size = 6.dp)
+                                        Text(
+                                            text = "Hết hàng",
+                                            style = MaterialTheme.typography.bodySmall.copy(
+                                                color = HitasColors.Accent,
                                                 fontWeight = FontWeight.Medium,
                                             ),
                                         )
                                     }
+                                    else -> Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        StatusDot(color = HitasColors.Positive, size = 6.dp)
+                                        Text(
+                                            text = "Tồn: ${row.stockText}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = HitasColors.InkMuted,
+                                        )
+                                    }
                                 }
-                            } else {
-                                Text(
-                                    text = "Còn ${row.stockText}",
-                                    style = MaterialTheme.typography.bodySmall.copy(
-                                        color = HitasColors.Positive,
-                                        fontWeight = FontWeight.Medium,
-                                    ),
-                                )
                             }
+
                             Text(
-                                text = "${p.units.size} đơn vị bán",
-                                style = MaterialTheme.typography.bodySmall,
+                                text = priceLabel,
+                                style = TabularNumberStyle.copy(
+                                    color = if (retailPrice != null) HitasColors.Accent else HitasColors.InkMuted,
+                                    fontWeight = FontWeight.Bold,
+                                ),
+                                textAlign = TextAlign.End,
                             )
                         }
                     }

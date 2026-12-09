@@ -81,7 +81,8 @@ fun PurchaseScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(HitasColors.Background),
+            .background(HitasColors.Background)
+            .navigationBarsPadding(),
     ) {
         Column(
             modifier = Modifier
