@@ -12,8 +12,10 @@ import com.example.hitasshop.domain.model.Product
 import com.example.hitasshop.domain.model.PurchaseInvoice
 import com.example.hitasshop.domain.model.SaleInvoice
 import com.example.hitasshop.domain.model.Supplier
+import com.example.hitasshop.domain.repo.CommitResult
 import com.example.hitasshop.domain.repo.CostUpdate
 import com.example.hitasshop.domain.repo.StockAdjustmentWrite
+import com.example.hitasshop.domain.repo.StockMovement
 import com.example.hitasshop.domain.repo.SupplierCodeLink
 import com.example.hitasshop.domain.repo.CustomerRepository
 import com.example.hitasshop.domain.repo.PaymentRepository
@@ -42,6 +44,8 @@ class InMemoryStore :
     private val sales = MutableStateFlow<Map<String, SaleInvoice>>(emptyMap())
     private val purchases = MutableStateFlow<Map<String, PurchaseInvoice>>(emptyMap())
     private val payments = MutableStateFlow<List<Payment>>(emptyList())
+    private val _movements = MutableStateFlow<List<StockMovement>>(emptyList())
+    val movements: List<StockMovement> get() = _movements.value
 
     override fun observeAll(): Flow<List<Product>> = products.map { it.values.toList() }
 
@@ -127,8 +131,8 @@ class InMemoryStore :
         return id
     }
 
-    override suspend fun commit(ok: SaleOutcome.Ok) {
-        if (sales.value.containsKey(ok.invoice.id)) return
+    override suspend fun commit(ok: SaleOutcome.Ok): CommitResult {
+        if (sales.value.containsKey(ok.invoice.number)) return CommitResult.AlreadyCommitted
         applyStockEffects(ok.stockEffects)
         ok.invoice.customerId?.let { cid ->
             if (ok.customerBalanceDelta != 0L) {
@@ -138,7 +142,22 @@ class InMemoryStore :
                 }
             }
         }
-        sales.update { it + (ok.invoice.id to ok.invoice) }
+        _movements.update { list ->
+            list + ok.stockEffects.map { e ->
+                StockMovement(
+                    id = "${ok.invoice.number}_${e.productId}",
+                    productId = e.productId,
+                    type = "SALE",
+                    deltaBase = e.deltaBase,
+                    deltaValue = e.deltaValue,
+                    refId = ok.invoice.number,
+                    note = "",
+                    createdAt = ok.invoice.createdAt,
+                )
+            }
+        }
+        sales.update { it + (ok.invoice.number to ok.invoice) }
+        return CommitResult.Committed
     }
 
     override suspend fun getSale(id: String): SaleInvoice? = sales.value[id]
@@ -149,8 +168,8 @@ class InMemoryStore :
     override fun observePurchasesBetween(from: Instant, to: Instant): Flow<List<PurchaseInvoice>> =
         purchases.map { map -> map.values.filter { !it.createdAt.isBefore(from) && it.createdAt.isBefore(to) } }
 
-    override suspend fun commit(ok: PurchaseOutcome.Ok) {
-        if (purchases.value.containsKey(ok.invoice.id)) return
+    override suspend fun commit(ok: PurchaseOutcome.Ok): CommitResult {
+        if (purchases.value.containsKey(ok.invoice.number)) return CommitResult.AlreadyCommitted
         applyStockEffects(ok.stockEffects)
         if (ok.supplierBalanceDelta != 0L) {
             val sid = ok.invoice.supplierId
@@ -159,7 +178,22 @@ class InMemoryStore :
                 map + (sid to s.copy(balance = s.balance + ok.supplierBalanceDelta))
             }
         }
-        purchases.update { it + (ok.invoice.id to ok.invoice) }
+        _movements.update { list ->
+            list + ok.stockEffects.map { e ->
+                StockMovement(
+                    id = "${ok.invoice.number}_${e.productId}",
+                    productId = e.productId,
+                    type = "PURCHASE",
+                    deltaBase = e.deltaBase,
+                    deltaValue = e.deltaValue,
+                    refId = ok.invoice.number,
+                    note = "",
+                    createdAt = ok.invoice.createdAt,
+                )
+            }
+        }
+        purchases.update { it + (ok.invoice.number to ok.invoice) }
+        return CommitResult.Committed
     }
 
     override suspend fun record(
@@ -168,10 +202,14 @@ class InMemoryStore :
         amount: Long,
         note: String,
         now: Instant,
+        paymentId: String,
     ): LedgerResult {
         val balance = when (type) {
             PartyType.CUSTOMER -> customers.value[partyId]?.balance ?: 0L
             PartyType.SUPPLIER -> suppliers.value[partyId]?.balance ?: 0L
+        }
+        if (paymentId.isNotBlank() && payments.value.any { it.id == paymentId }) {
+            return LedgerResult.Ok(balance)
         }
         val res = Ledger.pay(balance, amount)
         if (res is LedgerResult.Ok) {
@@ -185,8 +223,9 @@ class InMemoryStore :
                     map + (partyId to s.copy(balance = res.newBalance))
                 }
             }
+            val finalId = paymentId.ifBlank { UUID.randomUUID().toString() }
             payments.update {
-                it + Payment(UUID.randomUUID().toString(), type, partyId, amount, note, now)
+                it + Payment(finalId, type, partyId, amount, note, now)
             }
         }
         return res

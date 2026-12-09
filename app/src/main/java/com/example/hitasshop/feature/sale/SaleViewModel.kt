@@ -13,6 +13,7 @@ import com.example.hitasshop.domain.SaleOutcome
 import com.example.hitasshop.domain.model.Customer
 import com.example.hitasshop.domain.model.PriceTier
 import com.example.hitasshop.domain.model.Product
+import com.example.hitasshop.domain.repo.CommitResult
 import com.example.hitasshop.domain.repo.CustomerRepository
 import com.example.hitasshop.domain.repo.ProductRepository
 import com.example.hitasshop.domain.repo.SaleRepository
@@ -75,6 +76,8 @@ class SaleViewModel @Inject constructor(
     private var productMap: Map<String, Product> = emptyMap()
     private var customerMap: Map<String, Customer> = emptyMap()
     private var paidManuallyEdited = false
+    private var pendingNumber: String? = null
+    private var submitting = false
 
     private val _state = MutableStateFlow(SaleUiState())
     val state: StateFlow<SaleUiState> = _state.asStateFlow()
@@ -130,6 +133,7 @@ class SaleViewModel @Inject constructor(
         val next = entry.qtyBase + deltaUnits * unit.factor
         if (next <= 0L) {
             entries.removeAt(index)
+            if (entries.isEmpty()) pendingNumber = null
         } else {
             entries[index] = entry.copy(qtyBase = next)
         }
@@ -147,6 +151,7 @@ class SaleViewModel @Inject constructor(
     fun removeLine(index: Int) {
         if (index !in entries.indices) return
         entries.removeAt(index)
+        if (entries.isEmpty()) pendingNumber = null
         _state.update { it.copy(error = null) }
         recompute()
     }
@@ -160,30 +165,48 @@ class SaleViewModel @Inject constructor(
     }
 
     suspend fun submit(): SubmitResult {
-        val s = _state.value
-        val number = InvoiceNumber.generate("HD", clock.instant(), ZoneId.of("Asia/Ho_Chi_Minh"), random)
-        val draft = SaleDraft(
-            customerId = s.selectedCustomerId,
-            tier = s.tier,
-            lines = entries.map { SaleDraftLine(it.productId, it.unitId, it.qtyBase, it.overrideUnitPrice) },
-            paid = s.paid,
-        )
-        val customer = s.selectedCustomerId?.let { customerMap[it] }
-        return when (val out = SaleBuilder.build(draft, productMap, customer, number, clock.instant())) {
-            is SaleOutcome.Ok -> {
-                sales.commit(out)
-                entries.clear()
-                paidManuallyEdited = false
-                _state.update {
-                    it.copy(lines = emptyList(), total = 0L, paid = 0L, paidText = "", debt = 0L, preview = null, error = null)
+        if (submitting) return SubmitResult.Failed("Đang lưu hóa đơn")
+        submitting = true
+        try {
+            val s = _state.value
+            val number = pendingNumber ?: InvoiceNumber.generate(
+                "HD",
+                clock.instant(),
+                ZoneId.of("Asia/Ho_Chi_Minh"),
+                random,
+            ).also { pendingNumber = it }
+            val draft = SaleDraft(
+                customerId = s.selectedCustomerId,
+                tier = s.tier,
+                lines = entries.map { SaleDraftLine(it.productId, it.unitId, it.qtyBase, it.overrideUnitPrice) },
+                paid = s.paid,
+            )
+            val customer = s.selectedCustomerId?.let { customerMap[it] }
+            return when (val out = SaleBuilder.build(draft, productMap, customer, number, clock.instant())) {
+                is SaleOutcome.Ok -> when (val res = sales.commit(out)) {
+                    CommitResult.Committed, CommitResult.Queued, CommitResult.AlreadyCommitted -> {
+                        entries.clear()
+                        paidManuallyEdited = false
+                        pendingNumber = null
+                        _state.update {
+                            it.copy(lines = emptyList(), total = 0L, paid = 0L, paidText = "", debt = 0L, preview = null, error = null)
+                        }
+                        SubmitResult.Saved(number)
+                    }
+                    is CommitResult.Failed -> {
+                        val msg = res.cause.message ?: "Lưu hóa đơn thất bại"
+                        setError(msg)
+                        SubmitResult.Failed(msg)
+                    }
                 }
-                SubmitResult.Saved(number)
+                is SaleOutcome.Rejected -> {
+                    val msg = out.error.toString()
+                    setError(msg)
+                    SubmitResult.Failed(msg)
+                }
             }
-            is SaleOutcome.Rejected -> {
-                val msg = out.error.toString()
-                setError(msg)
-                SubmitResult.Failed(msg)
-            }
+        } finally {
+            submitting = false
         }
     }
 

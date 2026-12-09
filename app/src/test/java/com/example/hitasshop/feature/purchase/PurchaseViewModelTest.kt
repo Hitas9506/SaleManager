@@ -2,12 +2,20 @@ package com.example.hitasshop.feature.purchase
 
 import com.example.hitasshop.data.memory.InMemoryStore
 import com.example.hitasshop.domain.Fixtures
+import com.example.hitasshop.domain.PurchaseOutcome
+import com.example.hitasshop.domain.model.PurchaseInvoice
 import com.example.hitasshop.domain.model.Supplier
+import com.example.hitasshop.domain.repo.CommitResult
+import com.example.hitasshop.domain.repo.PurchaseRepository
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
@@ -16,6 +24,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.io.IOException
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
@@ -42,13 +51,42 @@ class PurchaseViewModelTest {
         }
     }
 
-    private fun vm(s: InMemoryStore) = PurchaseViewModel(
+    private fun vm(s: InMemoryStore, purchases: PurchaseRepository = s) = PurchaseViewModel(
         products = s,
         suppliers = s,
-        purchases = s,
+        purchases = purchases,
         clock = Clock.fixed(Instant.parse("2026-12-05T03:00:00Z"), ZoneOffset.UTC),
         random = Random(1),
     )
+
+    private class FlakyPurchases(private val delegate: PurchaseRepository) : PurchaseRepository {
+        val numbers = mutableListOf<String>()
+        private var failed = false
+        override suspend fun commit(ok: PurchaseOutcome.Ok): CommitResult {
+            numbers += ok.invoice.number
+            if (!failed) {
+                failed = true
+                return CommitResult.Failed(IOException("network error"))
+            }
+            return delegate.commit(ok)
+        }
+        override fun observePurchasesBetween(from: Instant, to: Instant): Flow<List<PurchaseInvoice>> =
+            delegate.observePurchasesBetween(from, to)
+    }
+
+    private class GatedPurchases(
+        private val delegate: PurchaseRepository,
+        private val gate: CompletableDeferred<Unit>,
+    ) : PurchaseRepository {
+        var calls = 0
+        override suspend fun commit(ok: PurchaseOutcome.Ok): CommitResult {
+            calls++
+            gate.await()
+            return delegate.commit(ok)
+        }
+        override fun observePurchasesBetween(from: Instant, to: Instant): Flow<List<PurchaseInvoice>> =
+            delegate.observePurchasesBetween(from, to)
+    }
 
     @Test
     fun `bad quantity text is rejected and no line is added`() = runTest {
@@ -69,5 +107,34 @@ class PurchaseViewModelTest {
         assertTrue(v.submit() is SubmitResult.Saved)
         assertEquals(1000L, s.get("p1")!!.stockBase)
         assertEquals(50_000L, s.getSupplier("s1")!!.balance)
+    }
+
+    @Test
+    fun `a failed submit keeps the invoice number so the retry cannot double buy`() = runTest {
+        val s = setup()
+        val flaky = FlakyPurchases(s)
+        val v = vm(s, flaky)
+        v.selectSupplier("s1")
+        v.addLine("p1", "roll", "1", "200000")
+        assertTrue(v.submit() is SubmitResult.Failed)
+        assertTrue(v.submit() is SubmitResult.Saved)
+        assertEquals(1, flaky.numbers.distinct().size)
+        assertEquals(1000L, s.get("p1")!!.stockBase)
+    }
+
+    @Test
+    fun `a second submit while the first is running does not reach the repository`() = runTest {
+        val s = setup()
+        val gate = CompletableDeferred<Unit>()
+        val gated = GatedPurchases(s, gate)
+        val v = vm(s, gated)
+        v.selectSupplier("s1")
+        v.addLine("p1", "roll", "1", "200000")
+        val first = async { v.submit() }
+        runCurrent()
+        assertTrue(v.submit() is SubmitResult.Failed)
+        gate.complete(Unit)
+        assertTrue(first.await() is SubmitResult.Saved)
+        assertEquals(1, gated.calls)
     }
 }

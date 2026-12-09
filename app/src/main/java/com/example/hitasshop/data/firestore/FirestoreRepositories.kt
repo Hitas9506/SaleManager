@@ -14,6 +14,8 @@ import com.example.hitasshop.domain.model.Product
 import com.example.hitasshop.domain.model.PurchaseInvoice
 import com.example.hitasshop.domain.model.SaleInvoice
 import com.example.hitasshop.domain.model.Supplier
+import com.example.hitasshop.domain.repo.COMMIT_ACK_TIMEOUT_MS
+import com.example.hitasshop.domain.repo.CommitResult
 import com.example.hitasshop.domain.repo.CostUpdate
 import com.example.hitasshop.domain.repo.StockAdjustmentWrite
 import com.example.hitasshop.domain.repo.SupplierCodeLink
@@ -27,11 +29,16 @@ import com.google.firebase.firestore.CollectionReference
 import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.Query
+import com.google.firebase.firestore.Source
+import com.google.firebase.firestore.WriteBatch
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withTimeoutOrNull
 import java.time.Instant
 import javax.inject.Inject
 
@@ -201,26 +208,34 @@ class FirestoreSaleRepository @Inject constructor(
 ) : SaleRepository {
     private val col get() = db.collection(paths.sales)
 
-    override suspend fun commit(ok: SaleOutcome.Ok) {
-        db.runTransaction { transaction ->
-            val invoiceRef = col.document(ok.invoice.number)
-            if (transaction.get(invoiceRef).exists()) return@runTransaction null
+    override suspend fun commit(ok: SaleOutcome.Ok): CommitResult {
+        val invoiceRef = col.document(ok.invoice.number)
+        return db.commitIdempotentBatch(invoiceRef) { batch ->
+            batch.set(invoiceRef, ok.invoice.toMap())
             ok.stockEffects.forEach { effect ->
                 val productRef = db.collection(paths.products).document(effect.productId)
-                val product = transaction.get(productRef)
-                transaction.update(productRef, "stockBase", (product.getLong("stockBase") ?: 0L) + effect.deltaBase, "stockValue", (product.getLong("stockValue") ?: 0L) + effect.deltaValue)
-                transaction.set(db.collection(paths.movements).document("${ok.invoice.number}-${effect.productId}"), Mappers.movementMap(effect.productId, "SALE", effect.deltaBase, effect.deltaValue, ok.invoice.number, "", ok.invoice.createdAt))
+                batch.update(
+                    productRef,
+                    mapOf(
+                        "stockBase" to FieldValue.increment(effect.deltaBase),
+                        "stockValue" to FieldValue.increment(effect.deltaValue),
+                    ),
+                )
+                batch.set(
+                    db.collection(paths.movements).document("${ok.invoice.number}_${effect.productId}"),
+                    Mappers.movementMap(effect.productId, "SALE", effect.deltaBase, effect.deltaValue, ok.invoice.number, "", ok.invoice.createdAt),
+                )
             }
             ok.invoice.customerId?.let { cid ->
                 if (ok.customerBalanceDelta != 0L) {
-                    val ref = db.collection(paths.customers).document(cid)
-                    val customer = transaction.get(ref)
-                    transaction.update(ref, "balance", (customer.getLong("balance") ?: 0L) + ok.customerBalanceDelta)
+                    batch.update(
+                        db.collection(paths.customers).document(cid),
+                        "balance",
+                        FieldValue.increment(ok.customerBalanceDelta),
+                    )
                 }
             }
-            transaction.set(invoiceRef, ok.invoice.toMap())
-            null
-        }.await()
+        }
     }
 
     override suspend fun getSale(id: String): SaleInvoice? {
@@ -241,26 +256,31 @@ class FirestorePurchaseRepository @Inject constructor(
 ) : PurchaseRepository {
     private val col get() = db.collection(paths.purchases)
 
-    override suspend fun commit(ok: PurchaseOutcome.Ok) {
-        db.runTransaction { transaction ->
-            val invoiceRef = col.document(ok.invoice.number)
-            if (transaction.get(invoiceRef).exists()) return@runTransaction null
+    override suspend fun commit(ok: PurchaseOutcome.Ok): CommitResult {
+        val invoiceRef = col.document(ok.invoice.number)
+        return db.commitIdempotentBatch(invoiceRef) { batch ->
+            batch.set(invoiceRef, ok.invoice.toMap())
             ok.stockEffects.forEach { effect ->
                 val productRef = db.collection(paths.products).document(effect.productId)
-                val product = transaction.get(productRef)
-                val updates = mutableMapOf<String, Any>("stockBase" to ((product.getLong("stockBase") ?: 0L) + effect.deltaBase), "stockValue" to ((product.getLong("stockValue") ?: 0L) + effect.deltaValue))
+                val updates = mutableMapOf<String, Any>(
+                    "stockBase" to FieldValue.increment(effect.deltaBase),
+                    "stockValue" to FieldValue.increment(effect.deltaValue),
+                )
                 effect.newCost?.let { updates["currentCost"] = it.toMap() }
-                transaction.update(productRef, updates)
-                transaction.set(db.collection(paths.movements).document("${ok.invoice.number}-${effect.productId}"), Mappers.movementMap(effect.productId, "PURCHASE", effect.deltaBase, effect.deltaValue, ok.invoice.number, "", ok.invoice.createdAt))
+                batch.update(productRef, updates)
+                batch.set(
+                    db.collection(paths.movements).document("${ok.invoice.number}_${effect.productId}"),
+                    Mappers.movementMap(effect.productId, "PURCHASE", effect.deltaBase, effect.deltaValue, ok.invoice.number, "", ok.invoice.createdAt),
+                )
             }
             if (ok.supplierBalanceDelta != 0L) {
-                val ref = db.collection(paths.suppliers).document(ok.invoice.supplierId)
-                val supplier = transaction.get(ref)
-                transaction.update(ref, "balance", (supplier.getLong("balance") ?: 0L) + ok.supplierBalanceDelta)
+                batch.update(
+                    db.collection(paths.suppliers).document(ok.invoice.supplierId),
+                    "balance",
+                    FieldValue.increment(ok.supplierBalanceDelta),
+                )
             }
-            transaction.set(invoiceRef, ok.invoice.toMap())
-            null
-        }.await()
+        }
     }
 
     override fun observePurchasesBetween(from: Instant, to: Instant): Flow<List<PurchaseInvoice>> =
@@ -282,22 +302,40 @@ class FirestorePaymentRepository @Inject constructor(
         amount: Long,
         note: String,
         now: Instant,
+        paymentId: String,
     ): LedgerResult {
         val partyCol = when (type) {
             PartyType.CUSTOMER -> paths.customers
             PartyType.SUPPLIER -> paths.suppliers
         }
+        val payRef = if (paymentId.isBlank()) col.document() else col.document(paymentId)
         val partyRef = db.collection(partyCol).document(partyId)
         val snap = partyRef.get().await()
         val balance = (snap.data?.get("balance") as? Number)?.toLong() ?: 0L
+        val cachedExists = if (paymentId.isNotBlank()) payRef.existsInCache() else false
+        if (cachedExists) return LedgerResult.Ok(balance)
+
         val res = Ledger.pay(balance, amount)
         if (res is LedgerResult.Ok) {
-            val payRef = col.document()
             val payment = Payment(payRef.id, type, partyId, amount, note, now)
             val batch = db.batch()
             batch.set(payRef, payment.toMap())
             batch.update(partyRef, "balance", FieldValue.increment(-amount))
-            batch.awaitCommit()
+            try {
+                withTimeoutOrNull(COMMIT_ACK_TIMEOUT_MS) {
+                    batch.commit().await()
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: FirebaseFirestoreException) {
+                if (e.code == FirebaseFirestoreException.Code.PERMISSION_DENIED && paymentId.isNotBlank()) {
+                    if (payRef.existsOnServer()) {
+                        val freshBalance = (partyRef.get().await().data?.get("balance") as? Number)?.toLong() ?: balance
+                        return LedgerResult.Ok(freshBalance)
+                    }
+                }
+                throw e
+            }
         }
         return res
     }
@@ -306,6 +344,48 @@ class FirestorePaymentRepository @Inject constructor(
         col.whereEqualTo("partyId", partyId).observeSnapshots(Mappers::toPayment)
 }
 
-private suspend fun com.google.firebase.firestore.WriteBatch.awaitCommit() {
+private suspend fun DocumentReference.existsInCache(): Boolean = try {
+    get(Source.CACHE).await().exists()
+} catch (e: CancellationException) {
+    throw e
+} catch (_: Throwable) {
+    false
+}
+
+private suspend fun DocumentReference.existsOnServer(): Boolean = try {
+    get(Source.SERVER).await().exists()
+} catch (e: CancellationException) {
+    throw e
+} catch (_: Throwable) {
+    false
+}
+
+private suspend fun FirebaseFirestore.commitIdempotentBatch(
+    docRef: DocumentReference,
+    build: (WriteBatch) -> Unit,
+): CommitResult {
+    if (docRef.existsInCache()) return CommitResult.AlreadyCommitted
+    val batch = batch()
+    build(batch)
+    return try {
+        val acked = withTimeoutOrNull(COMMIT_ACK_TIMEOUT_MS) {
+            batch.commit().await()
+            true
+        }
+        if (acked == true) CommitResult.Committed else CommitResult.Queued
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: FirebaseFirestoreException) {
+        if (e.code == FirebaseFirestoreException.Code.PERMISSION_DENIED && docRef.existsOnServer()) {
+            CommitResult.AlreadyCommitted
+        } else {
+            CommitResult.Failed(e)
+        }
+    } catch (t: Throwable) {
+        CommitResult.Failed(t)
+    }
+}
+
+private suspend fun WriteBatch.awaitCommit() {
     commit().await()
 }

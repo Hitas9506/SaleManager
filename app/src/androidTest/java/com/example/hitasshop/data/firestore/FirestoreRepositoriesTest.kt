@@ -13,6 +13,7 @@ import com.example.hitasshop.domain.model.PriceRule
 import com.example.hitasshop.domain.model.PriceTier
 import com.example.hitasshop.domain.model.Product
 import com.example.hitasshop.domain.model.UnitDef
+import com.example.hitasshop.domain.repo.CommitResult
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
 import com.google.firebase.firestore.FirebaseFirestore
@@ -94,6 +95,18 @@ class FirestoreRepositoriesTest {
         products.upsert(wire())
         dbA.disableNetwork().await()
         repoA.commit(saleOk("HD-OFF", qtyBase = 1000))
+        dbA.enableNetwork().await()
+        assertEquals(1500L, products.get("p1")!!.stockBase)
+    }
+
+    @Test
+    fun offlineCommitReturnsQueuedSecondAlreadyCommittedStockDropsOnceAfterReconnect() = runBlocking {
+        val repoA = FirestoreSaleRepository(dbA, paths)
+        products.upsert(wire())
+        val ok = saleOk("HD-OFF-IDEMP", qtyBase = 1000)
+        dbA.disableNetwork().await()
+        assertEquals(CommitResult.Queued, repoA.commit(ok))
+        assertEquals(CommitResult.AlreadyCommitted, repoA.commit(ok))
         dbA.enableNetwork().await()
         assertEquals(1500L, products.get("p1")!!.stockBase)
     }

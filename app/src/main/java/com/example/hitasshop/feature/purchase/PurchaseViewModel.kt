@@ -12,6 +12,7 @@ import com.example.hitasshop.domain.PurchaseOutcome
 import com.example.hitasshop.domain.Quantities
 import com.example.hitasshop.domain.model.Product
 import com.example.hitasshop.domain.model.Supplier
+import com.example.hitasshop.domain.repo.CommitResult
 import com.example.hitasshop.domain.repo.ProductRepository
 import com.example.hitasshop.domain.repo.PurchaseRepository
 import com.example.hitasshop.domain.repo.SupplierRepository
@@ -69,6 +70,8 @@ class PurchaseViewModel @Inject constructor(
     private var productMap: Map<String, Product> = emptyMap()
     private var supplierMap: Map<String, Supplier> = emptyMap()
     private var paidManuallyEdited = false
+    private var pendingNumber: String? = null
+    private var submitting = false
 
     init {
         viewModelScope.launch {
@@ -106,7 +109,9 @@ class PurchaseViewModel @Inject constructor(
     fun removeLine(index: Int) {
         _state.update { s ->
             if (index !in s.lines.indices) return@update s
-            recalc(s.copy(lines = s.lines.filterIndexed { i, _ -> i != index }, error = null))
+            val nextLines = s.lines.filterIndexed { i, _ -> i != index }
+            if (nextLines.isEmpty()) pendingNumber = null
+            recalc(s.copy(lines = nextLines, error = null))
         }
     }
 
@@ -118,35 +123,53 @@ class PurchaseViewModel @Inject constructor(
     }
 
     suspend fun submit(): SubmitResult {
-        val s = _state.value
-        val supplier = s.selectedSupplierId?.let { supplierMap[it] }
-            ?: return SubmitResult.Failed("Chưa chọn nhà cung cấp").also { setError(it.message) }
-        val number = InvoiceNumber.generate("NH", clock.instant(), ZoneId.of("Asia/Ho_Chi_Minh"), random)
-        val draft = PurchaseDraft(
-            supplierId = supplier.id,
-            lines = s.lines.map { PurchaseDraftLine(it.productId, it.unitId, it.qtyBase, it.unitCost) },
-            paid = s.paid,
-        )
-        return when (val out = PurchaseBuilder.build(draft, productMap, supplier, number, clock.instant())) {
-            is PurchaseOutcome.Ok -> {
-                purchases.commit(out)
-                paidManuallyEdited = false
-                _state.update {
-                    it.copy(lines = emptyList(), total = 0L, paid = 0L, paidText = "", debt = 0L, error = null)
+        if (submitting) return SubmitResult.Failed("Đang lưu hóa đơn")
+        submitting = true
+        try {
+            val s = _state.value
+            val supplier = s.selectedSupplierId?.let { supplierMap[it] }
+                ?: return SubmitResult.Failed("Chưa chọn nhà cung cấp").also { setError(it.message) }
+            val number = pendingNumber ?: InvoiceNumber.generate(
+                "NH",
+                clock.instant(),
+                ZoneId.of("Asia/Ho_Chi_Minh"),
+                random,
+            ).also { pendingNumber = it }
+            val draft = PurchaseDraft(
+                supplierId = supplier.id,
+                lines = s.lines.map { PurchaseDraftLine(it.productId, it.unitId, it.qtyBase, it.unitCost) },
+                paid = s.paid,
+            )
+            return when (val out = PurchaseBuilder.build(draft, productMap, supplier, number, clock.instant())) {
+                is PurchaseOutcome.Ok -> when (val res = purchases.commit(out)) {
+                    CommitResult.Committed, CommitResult.Queued, CommitResult.AlreadyCommitted -> {
+                        paidManuallyEdited = false
+                        pendingNumber = null
+                        _state.update {
+                            it.copy(lines = emptyList(), total = 0L, paid = 0L, paidText = "", debt = 0L, error = null)
+                        }
+                        SubmitResult.Saved(number)
+                    }
+                    is CommitResult.Failed -> {
+                        val msg = res.cause.message ?: "Lưu hóa đơn nhập thất bại"
+                        setError(msg)
+                        SubmitResult.Failed(msg)
+                    }
                 }
-                SubmitResult.Saved(number)
-            }
-            is PurchaseOutcome.Rejected -> {
-                val msg = when (out.error) {
-                    PurchaseError.EmptyCart -> "Chưa có dòng hàng nào"
-                    is PurchaseError.UnknownProduct -> "Không tìm thấy hàng"
-                    is PurchaseError.UnknownUnit -> "Đơn vị không hợp lệ"
-                    is PurchaseError.InvalidCost -> "Giá nhập phải > 0"
-                    PurchaseError.PaidExceedsTotal -> "Tiền trả vượt quá tổng hóa đơn"
+                is PurchaseOutcome.Rejected -> {
+                    val msg = when (out.error) {
+                        PurchaseError.EmptyCart -> "Chưa có dòng hàng nào"
+                        is PurchaseError.UnknownProduct -> "Không tìm thấy hàng"
+                        is PurchaseError.UnknownUnit -> "Đơn vị không hợp lệ"
+                        is PurchaseError.InvalidCost -> "Giá nhập phải > 0"
+                        PurchaseError.PaidExceedsTotal -> "Tiền trả vượt quá tổng hóa đơn"
+                    }
+                    setError(msg)
+                    SubmitResult.Failed(msg)
                 }
-                setError(msg)
-                SubmitResult.Failed(msg)
             }
+        } finally {
+            submitting = false
         }
     }
 

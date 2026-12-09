@@ -14,6 +14,26 @@ import com.example.hitasshop.domain.model.Supplier
 import kotlinx.coroutines.flow.Flow
 import java.time.Instant
 
+const val COMMIT_ACK_TIMEOUT_MS = 3000L
+
+sealed interface CommitResult {
+    data object Committed : CommitResult
+    data object AlreadyCommitted : CommitResult
+    data object Queued : CommitResult
+    data class Failed(val cause: Throwable) : CommitResult
+}
+
+data class StockMovement(
+    val id: String,
+    val productId: String,
+    val type: String,
+    val deltaBase: Long,
+    val deltaValue: Long,
+    val refId: String,
+    val note: String,
+    val createdAt: Instant,
+)
+
 data class CostUpdate(val productId: String, val cost: Cost)
 
 data class SupplierCodeLink(val productId: String, val supplierId: String, val code: String)
@@ -44,13 +64,13 @@ interface SupplierRepository {
 }
 
 interface SaleRepository {
-    suspend fun commit(ok: SaleOutcome.Ok)
+    suspend fun commit(ok: SaleOutcome.Ok): CommitResult
     suspend fun getSale(id: String): SaleInvoice?
     fun observeSalesBetween(from: Instant, to: Instant): Flow<List<SaleInvoice>>
 }
 
 interface PurchaseRepository {
-    suspend fun commit(ok: PurchaseOutcome.Ok)
+    suspend fun commit(ok: PurchaseOutcome.Ok): CommitResult
     fun observePurchasesBetween(from: Instant, to: Instant): Flow<List<PurchaseInvoice>>
 }
 
@@ -61,6 +81,7 @@ interface PaymentRepository {
         amount: Long,
         note: String,
         now: Instant,
+        paymentId: String,
     ): LedgerResult
 
     fun observeFor(partyId: String): Flow<List<Payment>>

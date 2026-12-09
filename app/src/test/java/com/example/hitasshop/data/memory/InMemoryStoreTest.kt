@@ -15,6 +15,7 @@ import com.example.hitasshop.domain.model.Customer
 import com.example.hitasshop.domain.model.PartyType
 import com.example.hitasshop.domain.model.PriceTier
 import com.example.hitasshop.domain.model.Supplier
+import com.example.hitasshop.domain.repo.CommitResult
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -95,8 +96,49 @@ class InMemoryStoreTest {
     fun `payment lowers balance and over-payment changes nothing`() = runTest {
         val s = seeded()
         s.upsert(Customer("c1", "Anh Ba", balance = 100_000))
-        assertEquals(LedgerResult.Ok(40_000), s.record(PartyType.CUSTOMER, "c1", 60_000, "", now))
-        assertEquals(LedgerResult.ExceedsBalance, s.record(PartyType.CUSTOMER, "c1", 50_000, "", now))
+        assertEquals(LedgerResult.Ok(40_000), s.record(PartyType.CUSTOMER, "c1", 60_000, "", now, "pay-existing-1"))
+        assertEquals(LedgerResult.ExceedsBalance, s.record(PartyType.CUSTOMER, "c1", 50_000, "", now, "pay-existing-2"))
+        assertEquals(40_000L, s.getCustomer("c1")!!.balance)
+    }
+
+    @Test
+    fun `committing the same sale twice applies stock, debt and movement once`() = runTest {
+        val s = seeded()
+        val ok = SaleBuilder.build(
+            SaleDraft("c1", PriceTier.RETAIL, listOf(SaleDraftLine("p1", "roll", 1000)), 30_000),
+            mapOf("p1" to s.get("p1")!!),
+            s.getCustomer("c1"),
+            "HD1",
+            now,
+        ) as SaleOutcome.Ok
+        assertEquals(CommitResult.Committed, s.commit(ok))
+        assertEquals(CommitResult.AlreadyCommitted, s.commit(ok))
+        assertEquals(1500L, s.get("p1")!!.stockBase)
+        assertEquals(200_000L, s.getCustomer("c1")!!.balance)
+        assertEquals(1, s.movements.count { it.refId == "HD1" })
+    }
+
+    @Test
+    fun `committing the same purchase twice applies stock and supplier debt once`() = runTest {
+        val s = seeded()
+        val ok = PurchaseBuilder.build(
+            PurchaseDraft("s1", listOf(PurchaseDraftLine("p1", "roll", 1000, 240_000)), 0),
+            mapOf("p1" to s.get("p1")!!),
+            s.getSupplier("s1")!!,
+            "NH1",
+            now,
+        ) as PurchaseOutcome.Ok
+        assertEquals(CommitResult.Committed, s.commit(ok))
+        assertEquals(CommitResult.AlreadyCommitted, s.commit(ok))
+        assertEquals(3500L, s.get("p1")!!.stockBase)
+        assertEquals(240_000L, s.getSupplier("s1")!!.balance)
+    }
+
+    @Test
+    fun `recording the same payment id twice lowers the balance once`() = runTest {
+        val s = seeded().also { it.upsert(Customer("c1", "Anh Ba", balance = 100_000)) }
+        assertEquals(LedgerResult.Ok(40_000), s.record(PartyType.CUSTOMER, "c1", 60_000, "", now, "pay-1"))
+        assertEquals(LedgerResult.Ok(40_000), s.record(PartyType.CUSTOMER, "c1", 60_000, "", now, "pay-1"))
         assertEquals(40_000L, s.getCustomer("c1")!!.balance)
     }
 }

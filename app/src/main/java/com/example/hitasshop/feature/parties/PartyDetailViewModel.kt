@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import java.time.Clock
+import java.util.UUID
 import javax.inject.Inject
 
 @HiltViewModel
@@ -35,13 +36,35 @@ class PartyDetailViewModel(
         clock = clock,
     )
 
+    private var pendingPaymentId: String? = null
+    private var pendingKey: Pair<Long, String>? = null
+    private var submitting = false
+
     val history: StateFlow<List<Payment>> = payments.observeFor(partyId)
         .map { list -> list.sortedByDescending { it.createdAt } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     suspend fun pay(amountText: String, note: String): LedgerResult {
+        if (submitting) throw IllegalStateException("Đang ghi nhận phiếu")
         val cleaned = amountText.trim().replace(".", "").replace(",", "")
         val amount = cleaned.toLongOrNull() ?: return LedgerResult.NonPositive
-        return payments.record(type, partyId, amount, note.trim(), clock.instant())
+        val trimmedNote = note.trim()
+        val key = amount to trimmedNote
+        if (pendingKey != key) {
+            pendingKey = key
+            pendingPaymentId = UUID.randomUUID().toString()
+        }
+        val paymentId = pendingPaymentId ?: UUID.randomUUID().toString().also { pendingPaymentId = it }
+        submitting = true
+        try {
+            val res = payments.record(type, partyId, amount, trimmedNote, clock.instant(), paymentId)
+            if (res is LedgerResult.Ok) {
+                pendingPaymentId = null
+                pendingKey = null
+            }
+            return res
+        } finally {
+            submitting = false
+        }
     }
 }

@@ -40,6 +40,7 @@ import com.example.hitasshop.ui.components.HitasCard
 import com.example.hitasshop.ui.components.HitasPrimaryButton
 import com.example.hitasshop.ui.theme.HitasColors
 import com.example.hitasshop.ui.theme.TabularNumberStyle
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 @Composable
@@ -104,21 +105,28 @@ fun PartyDetailScreen(
                 text = actionLabel,
                 onClick = {
                     scope.launch {
-                        when (val res = viewModel.pay(amountText, note)) {
-                            is LedgerResult.Ok -> {
-                                amountText = ""
-                                note = ""
-                                errMsg = null
-                                okMsg = "Đã ghi nhận. Còn nợ: ${VndFormat.format(res.newBalance)} đ"
+                        try {
+                            when (val res = viewModel.pay(amountText, note)) {
+                                is LedgerResult.Ok -> {
+                                    amountText = ""
+                                    note = ""
+                                    errMsg = null
+                                    okMsg = "Đã ghi nhận. Còn nợ: ${VndFormat.format(res.newBalance)} đ"
+                                }
+                                LedgerResult.NonPositive -> {
+                                    okMsg = null
+                                    errMsg = "Số tiền phải lớn hơn 0"
+                                }
+                                LedgerResult.ExceedsBalance -> {
+                                    okMsg = null
+                                    errMsg = "Số tiền vượt quá công nợ hiện tại"
+                                }
                             }
-                            LedgerResult.NonPositive -> {
-                                okMsg = null
-                                errMsg = "Số tiền phải lớn hơn 0"
-                            }
-                            LedgerResult.ExceedsBalance -> {
-                                okMsg = null
-                                errMsg = "Số tiền vượt quá công nợ hiện tại"
-                            }
+                        } catch (ce: CancellationException) {
+                            throw ce
+                        } catch (t: Throwable) {
+                            okMsg = null
+                            errMsg = t.message ?: "Không thể lưu phiếu"
                         }
                     }
                 },
