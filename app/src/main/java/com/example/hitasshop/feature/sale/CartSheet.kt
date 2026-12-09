@@ -121,12 +121,12 @@ fun CartSheet(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
-                                SheetStepButton("−") { onStep(idx, -1) }
+                                SheetStepButton("−", "Giảm ${line.productName}") { onStep(idx, -1) }
                                 Text(
                                     text = "${formatSheetQty(line.qtyBase, line.factor)} ${line.unitName}",
                                     style = TabularNumberStyle,
                                 )
-                                SheetStepButton("+") { onStep(idx, +1) }
+                                SheetStepButton("+", "Tăng ${line.productName}") { onStep(idx, +1) }
                             }
                             Text(
                                 text = "${VndFormat.format(line.unitPrice)}đ/${line.unitName}",
@@ -256,16 +256,23 @@ fun CartSheet(
 }
 
 @Composable
-private fun SheetStepButton(symbol: String, onClick: () -> Unit) {
+private fun SheetStepButton(symbol: String, description: String, onClick: () -> Unit) {
     Box(
         modifier = Modifier
-            .size(36.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(HitasColors.SurfaceMuted)
-            .clickable(onClick = onClick),
+            .size(48.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = description, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(symbol, style = MaterialTheme.typography.titleMedium)
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(HitasColors.SurfaceMuted),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(symbol, style = MaterialTheme.typography.titleMedium)
+        }
     }
 }
 

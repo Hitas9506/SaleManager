@@ -209,7 +209,7 @@ fun DebtsScreen(
             modifier = Modifier
                 .weight(1f)
                 .testTag("party_list"),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = navBottom + 120.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = navBottom + 168.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             items(state.rows, key = { it.id }) { row ->

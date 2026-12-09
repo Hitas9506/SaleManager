@@ -89,7 +89,7 @@ fun DashboardScreen(
             .background(HitasColors.Background)
             .then(if (hazeState != null) Modifier.hazeSource(hazeState) else Modifier)
             .statusBarsPadding(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = navBottom + 120.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = navBottom + 168.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
@@ -122,7 +122,7 @@ fun DashboardScreen(
                 ) {
                     Text(
                         text = "Doanh thu hôm nay",
-                        style = MaterialTheme.typography.bodySmall.copy(color = Color.White.copy(alpha = 0.72f)),
+                        style = MaterialTheme.typography.bodySmall.copy(color = HitasColors.OnAccent.copy(alpha = 0.78f)),
                     )
                     Spacer(Modifier.height(8.dp))
                     Row(verticalAlignment = Alignment.Bottom) {
@@ -131,12 +131,12 @@ fun DashboardScreen(
                             style = TabularNumberStyle.copy(
                                 fontSize = 30.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Color.White,
+                                color = HitasColors.OnAccent,
                             ),
                         )
                         Text(
                             text = " đ",
-                            style = MaterialTheme.typography.titleMedium.copy(color = Color.White.copy(alpha = 0.72f)),
+                            style = MaterialTheme.typography.titleMedium.copy(color = HitasColors.OnAccent.copy(alpha = 0.78f)),
                             modifier = Modifier.padding(bottom = 4.dp),
                         )
                     }
@@ -154,7 +154,7 @@ fun DashboardScreen(
                         )
                         Text(
                             text = "${today.invoiceCount} hóa đơn",
-                            style = MaterialTheme.typography.bodySmall.copy(color = Color.White.copy(alpha = 0.72f)),
+                            style = MaterialTheme.typography.bodySmall.copy(color = HitasColors.OnAccent.copy(alpha = 0.78f)),
                         )
                     }
                 }
@@ -328,7 +328,7 @@ private fun QuickActionCard(
                     .background(tint, RoundedCornerShape(12.dp)),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(icon, contentDescription = label, tint = HitasColors.Ink, modifier = Modifier.size(20.dp))
+                Icon(icon, contentDescription = null, tint = HitasColors.Ink, modifier = Modifier.size(20.dp))
             }
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(label, style = MaterialTheme.typography.titleMedium, maxLines = 1)

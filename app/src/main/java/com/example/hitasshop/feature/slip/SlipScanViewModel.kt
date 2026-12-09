@@ -90,7 +90,7 @@ class SlipScanViewModel @Inject constructor(
                     )
                 }
                 is ScanOutcome.Failed -> {
-                    _state.value = SlipScanUiState.Error(outcome.reason, previewBytes = jpeg)
+                    _state.value = SlipScanUiState.Error(readableReason(outcome.reason), previewBytes = jpeg)
                 }
             }
         }
@@ -188,5 +188,14 @@ class SlipScanViewModel @Inject constructor(
             this[index] = transform(this[index])
         }
         _state.value = current.copy(lines = updated)
+    }
+
+    companion object {
+        const val GENERIC_READ_ERROR = "Không đọc được phiếu. Hãy chụp lại rõ hơn."
+        private val VIETNAMESE_LETTERS = Regex("[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]", RegexOption.IGNORE_CASE)
+
+        /** Lỗi kỹ thuật bằng tiếng Anh (JSON, exception) không được hiện cho người bán hàng. */
+        fun readableReason(reason: String): String =
+            if (VIETNAMESE_LETTERS.containsMatchIn(reason)) reason else GENERIC_READ_ERROR
     }
 }

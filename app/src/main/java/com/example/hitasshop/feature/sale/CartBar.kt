@@ -100,7 +100,7 @@ fun CartBar(
                     Text(
                         text = actionLabel,
                         style = MaterialTheme.typography.labelLarge.copy(
-                            color = Color.White,
+                            color = HitasColors.OnAccent,
                             fontWeight = FontWeight.Bold,
                         ),
                     )

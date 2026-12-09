@@ -179,7 +179,7 @@ fun ProductListScreen(
                     start = 16.dp,
                     end = 16.dp,
                     top = 4.dp,
-                    bottom = navBottom + 120.dp,
+                    bottom = navBottom + 168.dp,
                 ),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
@@ -188,7 +188,7 @@ fun ProductListScreen(
                     val defaultUnit = if (p.units.isNotEmpty()) DefaultUnit.pick(p, PriceTier.RETAIL) else null
                     val retailPrice = defaultUnit?.let { PriceResolver.price(p, it.id, PriceTier.RETAIL) }
                     val priceLabel = when {
-                        retailPrice != null && defaultUnit != null ->
+                        retailPrice != null ->
                             if (p.units.size > 1) "${VndFormat.format(retailPrice)}đ/${defaultUnit.name}"
                             else "${VndFormat.format(retailPrice)}đ"
                         p.currentCost != null -> {

@@ -28,7 +28,6 @@ import androidx.core.content.FileProvider
 import com.example.hitasshop.data.ai.ImageEncoder
 import com.example.hitasshop.ui.theme.HitasColors
 import java.io.File
-import kotlin.math.abs
 
 private data class SwatchColors(val bg: Color, val fg: Color)
 
@@ -50,7 +49,7 @@ fun CategorySwatch(
 ) {
     val key = category.ifBlank { name }.trim()
     val palette = remember(key) {
-        SwatchPalette[abs(key.hashCode()) % SwatchPalette.size]
+        SwatchPalette[Math.floorMod(key.hashCode(), SwatchPalette.size)]
     }
     val initials = remember(name) {
         val parts = name.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }

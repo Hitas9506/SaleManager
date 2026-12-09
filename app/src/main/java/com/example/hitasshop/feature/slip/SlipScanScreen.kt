@@ -261,7 +261,7 @@ fun SlipScanScreen(
                         Text(
                             text = "$confidentCount khớp · $reviewCount cần xem",
                             style = MaterialTheme.typography.bodySmall,
-                            color = if (reviewCount > 0) HitasColors.Warning else HitasColors.Positive,
+                            color = if (reviewCount > 0) HitasColors.OnWarningTint else HitasColors.OnPositiveTint,
                         )
                     }
 
@@ -358,7 +358,7 @@ fun SlipScanScreen(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(p.name, style = MaterialTheme.typography.titleMedium)
                                 if (p.id in candidateIds) {
-                                    Text("Gợi ý khớp cao", style = MaterialTheme.typography.bodySmall, color = HitasColors.Positive)
+                                    Text("Gợi ý khớp cao", style = MaterialTheme.typography.bodySmall, color = HitasColors.OnPositiveTint)
                                 }
                             }
                         }

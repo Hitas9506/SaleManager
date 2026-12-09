@@ -1,6 +1,6 @@
 package com.example.hitasshop.data.ai
 
-import com.example.hitasshop.domain.assistant.ModelException
+import com.example.hitasshop.domain.assistant.AssistantFailure
 import com.example.hitasshop.domain.slip.SlipExtractor
 import com.google.firebase.Firebase
 import com.google.firebase.ai.ai
@@ -33,7 +33,17 @@ class GeminiSlipExtractor(
     } catch (ce: CancellationException) {
         throw ce
     } catch (e: Exception) {
-        Result.failure(ModelException(FailureMapper.map(e), e))
+        Result.failure(IllegalStateException(friendlyMessage(FailureMapper.map(e)), e))
+    }
+
+    private fun friendlyMessage(failure: AssistantFailure): String = when (failure) {
+        AssistantFailure.Offline -> "Không có mạng nên chưa đọc được phiếu. Kiểm tra kết nối rồi thử lại."
+        AssistantFailure.Timeout -> "AI phản hồi quá lâu. Bạn thử chụp lại hoặc thử lại sau ít phút."
+        AssistantFailure.RateLimited -> "AI đang quá tải. Vui lòng thử lại sau ít phút."
+        AssistantFailure.Unauthorized -> "Dịch vụ AI chưa được cấp quyền. Hãy báo người quản trị."
+        AssistantFailure.InvalidResponse -> "AI trả về dữ liệu không đọc được. Hãy chụp lại rõ hơn."
+        is AssistantFailure.Server -> "Máy chủ AI đang gặp sự cố. Vui lòng thử lại sau."
+        is AssistantFailure.Unknown -> "Không đọc được phiếu. Hãy chụp lại rõ hơn."
     }
 
     private companion object {

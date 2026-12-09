@@ -114,6 +114,18 @@ class SlipScanViewModelTest {
     }
 
     @Test
+    fun `technical english errors are replaced by a readable vietnamese message`() {
+        assertEquals(
+            SlipScanViewModel.GENERIC_READ_ERROR,
+            SlipScanViewModel.readableReason("Slip response root must be a JSON object"),
+        )
+        assertEquals(
+            "Ảnh quá tối. Hãy chụp lại.",
+            SlipScanViewModel.readableReason("Ảnh quá tối. Hãy chụp lại."),
+        )
+    }
+
+    @Test
     fun `bad image produces readable error message and confirm returns false`() = runTest {
         val (viewModel, _) = vm("{}", QualityReport(ok = false, issue = QualityIssue.TOO_DARK))
         viewModel.scan(byteArrayOf(1, 2, 3))

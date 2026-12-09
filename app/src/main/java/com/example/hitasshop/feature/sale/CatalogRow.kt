@@ -32,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -97,28 +98,34 @@ fun CatalogRow(
             if (item.cartCount == null) {
                 Box(
                     modifier = Modifier
-                        .size(44.dp)
-                        .minimumInteractiveComponentSize()
+                        .size(48.dp)
                         .testTag("plus_$id")
                         .clip(CircleShape)
-                        .background(HitasColors.AccentTint)
-                        .clickable(onClick = onTap),
+                        .clickable(role = Role.Button, onClickLabel = "Thêm ${item.product.name}", onClick = onTap),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(
-                        text = "+",
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            color = HitasColors.Accent,
-                            fontWeight = FontWeight.Bold,
-                        ),
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(HitasColors.AccentTint),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "+",
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                color = HitasColors.Accent,
+                                fontWeight = FontWeight.Bold,
+                            ),
+                        )
+                    }
                 }
             } else {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    SmallStepButton("−", Modifier.testTag("minus_$id")) { onStep(-1) }
+                    SmallStepButton("−", Modifier.testTag("minus_$id"), description = "Giảm ${item.product.name}") { onStep(-1) }
                     Text(
                         text = item.cartCount,
                         style = TabularNumberStyle.copy(fontWeight = FontWeight.Bold),
@@ -131,7 +138,7 @@ fun CatalogRow(
                             }
                             .padding(horizontal = 8.dp, vertical = 6.dp),
                     )
-                    SmallStepButton("+", Modifier.testTag("plus_$id")) { onStep(+1) }
+                    SmallStepButton("+", Modifier.testTag("plus_$id"), description = "Tăng ${item.product.name}") { onStep(+1) }
                 }
             }
         }
@@ -187,17 +194,24 @@ fun CatalogRow(
 private fun SmallStepButton(
     symbol: String,
     modifier: Modifier = Modifier,
+    description: String = symbol,
     onClick: () -> Unit,
 ) {
     Box(
         modifier = modifier
-            .size(40.dp)
-            .minimumInteractiveComponentSize()
-            .clip(RoundedCornerShape(10.dp))
-            .background(HitasColors.SurfaceMuted)
-            .clickable(onClick = onClick),
+            .size(48.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(role = Role.Button, onClickLabel = description, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(symbol, style = MaterialTheme.typography.titleMedium)
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(HitasColors.SurfaceMuted),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(symbol, style = MaterialTheme.typography.titleMedium)
+        }
     }
 }

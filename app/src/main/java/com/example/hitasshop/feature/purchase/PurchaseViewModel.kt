@@ -323,7 +323,7 @@ class PurchaseViewModel @Inject constructor(
             val unit = product.units.firstOrNull { it.id == product.purchaseUnitId }
                 ?: product.units.firstOrNull()
             val cost = unit?.let { PriceResolver.costPerUnit(product, it.id) }
-            val priceText = if (cost != null && cost > 0L && unit != null) {
+            val priceText = if (cost != null && cost > 0L) {
                 "${VndFormat.format(cost)} đ / ${unit.name}"
             } else {
                 "Chưa có giá nhập"

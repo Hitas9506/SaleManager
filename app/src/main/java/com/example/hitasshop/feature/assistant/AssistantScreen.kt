@@ -54,6 +54,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -332,26 +333,34 @@ fun AssistantScreen(
                             innerTextField()
                         },
                     )
-                    Surface(
-                        onClick = {
-                            if (canSend) {
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .clickable(
+                                enabled = canSend,
+                                role = Role.Button,
+                                onClickLabel = "Gửi câu hỏi",
+                            ) {
                                 viewModel.send(input, pendingImage)
                                 input = ""
                                 pendingImage = null
-                            }
-                        },
-                        enabled = canSend,
-                        shape = CircleShape,
-                        color = if (canSend) HitasColors.Accent else HitasColors.SurfaceSubtle,
-                        modifier = Modifier.size(40.dp),
+                            },
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = ArrowUpVector,
-                                contentDescription = "Gửi",
-                                tint = if (canSend) Color.White else HitasColors.InkMuted,
-                                modifier = Modifier.size(20.dp),
-                            )
+                        Surface(
+                            shape = CircleShape,
+                            color = if (canSend) HitasColors.Accent else HitasColors.SurfaceSubtle,
+                            modifier = Modifier.size(40.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = ArrowUpVector,
+                                    contentDescription = "Gửi",
+                                    tint = if (canSend) HitasColors.OnAccent else HitasColors.InkMuted,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
                         }
                     }
                 }
@@ -373,21 +382,28 @@ private fun HeaderIconCircle(
     contentDescription: String,
     onClick: () -> Unit,
 ) {
-    Surface(
-        onClick = onClick,
-        shape = CircleShape,
-        color = HitasColors.Surface,
-        border = BorderStroke(0.5.dp, HitasColors.Border),
-        shadowElevation = 3.dp,
-        modifier = Modifier.size(40.dp),
+    Box(
+        modifier = Modifier
+            .size(48.dp)
+            .clip(CircleShape)
+            .clickable(role = Role.Button, onClickLabel = contentDescription, onClick = onClick),
+        contentAlignment = Alignment.Center,
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(
-                imageVector = icon,
-                contentDescription = contentDescription,
-                tint = HitasColors.Ink,
-                modifier = Modifier.size(18.dp),
-            )
+        Surface(
+            shape = CircleShape,
+            color = HitasColors.Surface,
+            border = BorderStroke(0.5.dp, HitasColors.Border),
+            shadowElevation = 3.dp,
+            modifier = Modifier.size(40.dp),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = contentDescription,
+                    tint = HitasColors.Ink,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
         }
     }
 }
@@ -398,19 +414,26 @@ private fun ComposerIconCircle(
     contentDescription: String,
     onClick: () -> Unit,
 ) {
-    Surface(
-        onClick = onClick,
-        shape = CircleShape,
-        color = HitasColors.SurfaceMuted,
-        modifier = Modifier.size(38.dp),
+    Box(
+        modifier = Modifier
+            .size(48.dp)
+            .clip(CircleShape)
+            .clickable(role = Role.Button, onClickLabel = contentDescription, onClick = onClick),
+        contentAlignment = Alignment.Center,
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(
-                imageVector = icon,
-                contentDescription = contentDescription,
-                tint = HitasColors.Ink,
-                modifier = Modifier.size(18.dp),
-            )
+        Surface(
+            shape = CircleShape,
+            color = HitasColors.SurfaceMuted,
+            modifier = Modifier.size(38.dp),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = contentDescription,
+                    tint = HitasColors.Ink,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
         }
     }
 }
@@ -420,26 +443,33 @@ private fun PendingImagePreview(bytes: ByteArray, onRemove: () -> Unit) {
     val bmp = remember(bytes) {
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
     } ?: return
-    Box(modifier = Modifier.size(72.dp)) {
+    Box(modifier = Modifier.size(width = 84.dp, height = 80.dp)) {
         Image(
             bitmap = bmp,
             contentDescription = "Ảnh đính kèm",
             contentScale = ContentScale.Crop,
             modifier = Modifier
-                .fillMaxSize()
+                .padding(top = 8.dp, end = 8.dp)
+                .size(72.dp)
                 .clip(RoundedCornerShape(14.dp)),
         )
-        Surface(
-            onClick = onRemove,
-            shape = CircleShape,
-            color = HitasColors.Ink,
+        Box(
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .padding(4.dp)
-                .size(20.dp),
+                .size(32.dp)
+                .clip(CircleShape)
+                .clickable(role = Role.Button, onClickLabel = "Xóa ảnh đính kèm", onClick = onRemove),
+            contentAlignment = Alignment.Center,
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(Icons.Default.Close, contentDescription = "Xóa ảnh", tint = Color.White, modifier = Modifier.size(12.dp))
+            Surface(shape = CircleShape, color = HitasColors.Ink, modifier = Modifier.size(22.dp)) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        Icons.Default.Close,
+                        contentDescription = "Xóa ảnh",
+                        tint = HitasColors.OnAccent,
+                        modifier = Modifier.size(12.dp),
+                    )
+                }
             }
         }
     }
