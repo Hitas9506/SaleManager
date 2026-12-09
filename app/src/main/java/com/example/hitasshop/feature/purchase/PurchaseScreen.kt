@@ -2,7 +2,9 @@ package com.example.hitasshop.feature.purchase
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -10,25 +12,26 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -47,12 +50,15 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.example.hitasshop.domain.Quantities
 import com.example.hitasshop.domain.VndFormat
-import com.example.hitasshop.domain.model.Product
+import com.example.hitasshop.feature.sale.CartBar
+import com.example.hitasshop.feature.sale.CatalogRow
+import com.example.hitasshop.ui.components.FilterChip
 import com.example.hitasshop.ui.components.HitasAlertBanner
 import com.example.hitasshop.ui.components.HitasCard
-import com.example.hitasshop.ui.components.HitasDashedButton
 import com.example.hitasshop.ui.components.HitasPrimaryButton
+import com.example.hitasshop.ui.components.SearchField
 import com.example.hitasshop.ui.theme.HitasColors
 import com.example.hitasshop.ui.theme.TabularNumberStyle
 import kotlinx.coroutines.launch
@@ -69,159 +75,150 @@ fun PurchaseScreen(
     val state by viewModel.state.collectAsState()
     val scope = rememberCoroutineScope()
     var showSupplierSheet by remember { mutableStateOf(false) }
-    var showProductSheet by remember { mutableStateOf(false) }
+    var showCartSheet by remember { mutableStateOf(false) }
     val selectedSup = state.suppliers.find { it.id == state.selectedSupplierId }
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(HitasColors.Background)
-            .statusBarsPadding(),
+            .background(HitasColors.Background),
     ) {
-        Row(
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .fillMaxSize()
+                .statusBarsPadding(),
         ) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Quay lại")
-            }
-            Text("Phiếu nhập hàng", style = MaterialTheme.typography.headlineMedium)
-        }
-
-        LazyColumn(
-            modifier = Modifier.weight(1f),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            item {
-                HitasCard(onClick = { showSupplierSheet = true }) {
-                    Text("Nhà cung cấp", style = MaterialTheme.typography.bodySmall)
-                    Spacer(Modifier.height(2.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Quay lại")
+                    }
+                    Text("Nhập hàng", style = MaterialTheme.typography.headlineMedium, color = HitasColors.Ink)
+                }
+                OutlinedButton(onClick = { showSupplierSheet = true }) {
                     Text(
-                        text = selectedSup?.name ?: "Chạm để chọn nhà cung cấp",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = if (selectedSup == null) HitasColors.InkMuted else HitasColors.Ink,
+                        text = selectedSup?.name ?: "Chọn nhà cung cấp",
+                        color = if (selectedSup == null) HitasColors.Accent else HitasColors.Ink,
                     )
                 }
             }
 
-            itemsIndexed(state.lines) { idx, line ->
-                val qtyLabel = BigDecimal.valueOf(line.qtyBase)
-                    .divide(BigDecimal.valueOf(line.factor.coerceAtLeast(1L)))
-                    .stripTrailingZeros()
-                    .toPlainString()
-                    .replace('.', ',')
-                HitasCard {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(line.productName, style = MaterialTheme.typography.titleMedium)
-                            Text(
-                                text = "$qtyLabel ${line.unitName} × ${VndFormat.format(line.unitCost)} đ",
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                        }
-                        Text(
-                            text = "${VndFormat.format(line.lineTotal)} đ",
-                            style = TabularNumberStyle.copy(fontWeight = FontWeight.Bold),
-                            textAlign = TextAlign.End,
+            SearchField(
+                value = state.query,
+                onValueChange = viewModel::setQuery,
+                placeholder = "Tìm hàng nhập...",
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+            )
+
+            if (state.categories.isNotEmpty()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    FilterChip(
+                        text = "Tất cả",
+                        selected = state.category == null,
+                        onClick = { viewModel.setCategory(null) },
+                    )
+                    state.categories.forEach { cat ->
+                        FilterChip(
+                            text = cat,
+                            selected = state.category == cat,
+                            onClick = { viewModel.setCategory(if (state.category == cat) null else cat) },
                         )
-                        IconButton(onClick = { viewModel.removeLine(idx) }, modifier = Modifier.size(32.dp)) {
-                            Icon(Icons.Default.Close, contentDescription = "Xóa", modifier = Modifier.size(18.dp))
-                        }
                     }
                 }
-            }
-
-            item {
-                HitasDashedButton(text = "+ Thêm hàng nhập", onClick = { showProductSheet = true })
+            } else {
+                Spacer(Modifier.height(8.dp))
             }
 
             state.error?.let { err ->
-                item { HitasAlertBanner(text = err) }
+                Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+                    HitasAlertBanner(text = err)
+                }
+            }
+
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                items(state.catalog, key = { it.product.id }) { item ->
+                    CatalogRow(
+                        item = item,
+                        onTap = { viewModel.tap(item.product.id) },
+                        onStep = { delta ->
+                            item.cartLineIndex?.let { idx -> viewModel.step(idx, delta) }
+                        },
+                        onQtyText = { txt ->
+                            val idx = item.cartLineIndex ?: return@CatalogRow
+                            val line = state.lines.getOrNull(idx) ?: return@CatalogRow
+                            val parsedBase = Quantities.parse(txt, line.factor) ?: return@CatalogRow
+                            val currentUnits = (line.qtyBase / line.factor.coerceAtLeast(1L)).toInt()
+                            val nextUnits = (parsedBase / line.factor.coerceAtLeast(1L)).toInt()
+                            viewModel.step(idx, nextUnits - currentUnits)
+                        },
+                        onUnit = { /* Nhập hàng luôn dùng đơn vị nhập */ },
+                    )
+                }
             }
         }
 
-        Column(
+        CartBar(
+            lineCount = state.lineCount,
+            totalText = "${VndFormat.format(state.total)} đ",
+            onOpen = { showCartSheet = true },
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            HorizontalDivider(color = HitasColors.Border)
-            OutlinedTextField(
-                value = state.paidText,
-                onValueChange = viewModel::setPaid,
-                label = { Text("Số tiền đã trả nhà cung cấp (VNĐ)") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column {
-                    Text("Tổng nhập", style = MaterialTheme.typography.bodyMedium, color = HitasColors.InkMuted)
-                    if (state.debt > 0L) {
-                        Text(
-                            text = "Còn nợ NCC: ${VndFormat.format(state.debt)} đ",
-                            style = MaterialTheme.typography.bodySmall.copy(color = HitasColors.Accent),
-                        )
-                    }
-                }
-                Text(
-                    text = "${VndFormat.format(state.total)} đ",
-                    style = MaterialTheme.typography.displaySmall.copy(fontSize = 24.sp),
-                )
-            }
-            HitasPrimaryButton(
-                text = "Lưu phiếu nhập",
-                onClick = {
-                    scope.launch {
-                        val res = viewModel.submit()
-                        if (res is SubmitResult.Saved) onSaved(res.number)
-                    }
-                },
-            )
-        }
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+        )
     }
 
     if (showSupplierSheet) {
-        var query by remember { mutableStateOf("") }
-        ModalBottomSheet(onDismissRequest = { showSupplierSheet = false }, containerColor = HitasColors.Background) {
+        ModalBottomSheet(
+            onDismissRequest = { showSupplierSheet = false },
+            containerColor = HitasColors.Surface,
+        ) {
             Column(
-                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("Chọn nhà cung cấp", style = MaterialTheme.typography.headlineSmall)
-                    TextButton(onClick = {
-                        showSupplierSheet = false
-                        onAddSupplier()
-                    }) { Text("+ Thêm NCC", color = HitasColors.Accent) }
-                }
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    placeholder = { Text("Tìm nhà cung cấp...") },
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                    shape = RoundedCornerShape(12.dp),
+                Text("Chọn nhà cung cấp", style = MaterialTheme.typography.headlineSmall, color = HitasColors.Ink)
+                SearchField(
+                    value = state.supplierQuery,
+                    onValueChange = viewModel::setSupplierQuery,
+                    placeholder = "Tìm hoặc nhập tên nhà cung cấp mới...",
                     modifier = Modifier.fillMaxWidth(),
                 )
-                val filtered = state.suppliers.filter { query.isBlank() || it.name.contains(query, ignoreCase = true) }
-                LazyColumn(modifier = Modifier.height(240.dp)) {
-                    items(filtered, key = { it.id }) { sup ->
+                if (state.canQuickAddSupplier) {
+                    TextButton(
+                        onClick = {
+                            scope.launch {
+                                viewModel.quickAddSupplier(state.supplierQuery)
+                                showSupplierSheet = false
+                            }
+                        },
+                    ) {
+                        Text("+ Thêm \"${state.supplierQuery.trim()}\"", color = HitasColors.Accent)
+                    }
+                }
+                LazyColumn(modifier = Modifier.height(260.dp)) {
+                    items(state.supplierMatches, key = { it.id }) { sup ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -232,8 +229,10 @@ fun PurchaseScreen(
                                 .padding(vertical = 12.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            Text(sup.name, style = MaterialTheme.typography.titleMedium)
-                            if (sup.phone.isNotBlank()) Text(sup.phone, style = MaterialTheme.typography.bodySmall)
+                            Text(sup.name, style = MaterialTheme.typography.titleMedium, color = HitasColors.Ink)
+                            if (sup.phone.isNotBlank()) {
+                                Text(sup.phone, style = MaterialTheme.typography.bodySmall, color = HitasColors.InkMuted)
+                            }
                         }
                         HorizontalDivider(color = HitasColors.Border)
                     }
@@ -242,82 +241,140 @@ fun PurchaseScreen(
         }
     }
 
-    if (showProductSheet) {
-        var query by remember { mutableStateOf("") }
-        var selected by remember { mutableStateOf<Product?>(null) }
-        var unitId by remember { mutableStateOf("") }
-        var qtyText by remember { mutableStateOf("") }
-        var costText by remember { mutableStateOf("") }
-
-        ModalBottomSheet(onDismissRequest = { showProductSheet = false }, containerColor = HitasColors.Background) {
+    if (showCartSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showCartSheet = false },
+            containerColor = HitasColors.Surface,
+        ) {
             Column(
-                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Text("Chọn hàng nhập", style = MaterialTheme.typography.headlineSmall)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Phiếu nhập hàng", style = MaterialTheme.typography.headlineSmall, color = HitasColors.Ink)
+                    TextButton(onClick = { showSupplierSheet = true }) {
+                        Text(selectedSup?.name ?: "Chọn nhà cung cấp *", color = HitasColors.Accent)
+                    }
+                }
+
+                LazyColumn(
+                    modifier = Modifier.height(260.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    itemsIndexed(state.lines) { idx, line ->
+                        val qtyLabel = BigDecimal.valueOf(line.qtyBase)
+                            .divide(BigDecimal.valueOf(line.factor.coerceAtLeast(1L)))
+                            .stripTrailingZeros()
+                            .toPlainString()
+                            .replace('.', ',')
+                        HitasCard {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(line.productName, style = MaterialTheme.typography.titleMedium)
+                                        Text("$qtyLabel ${line.unitName}", style = MaterialTheme.typography.bodySmall, color = HitasColors.InkMuted)
+                                    }
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        TextButton(onClick = { viewModel.step(idx, -1) }) {
+                                            Text("−", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                                        }
+                                        TextButton(onClick = { viewModel.step(idx, +1) }) {
+                                            Text("+", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                                        }
+                                        IconButton(onClick = { viewModel.removeLine(idx) }, modifier = Modifier.size(32.dp)) {
+                                            Icon(Icons.Default.Close, contentDescription = "Xóa", modifier = Modifier.size(18.dp))
+                                        }
+                                    }
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    var costInput by remember(line.productId, line.unitId, idx) {
+                                        mutableStateOf(if (line.unitCost > 0L) line.unitCost.toString() else "")
+                                    }
+                                    OutlinedTextField(
+                                        value = costInput,
+                                        onValueChange = {
+                                            costInput = it
+                                            viewModel.setCost(idx, it)
+                                        },
+                                        label = { Text(if (line.needsCost) "Nhập giá nhập *" else "Giá nhập (đ)") },
+                                        isError = line.needsCost,
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                        singleLine = true,
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Text(
+                                        text = "${VndFormat.format(line.lineTotal)} đ",
+                                        style = TabularNumberStyle.copy(fontWeight = FontWeight.Bold),
+                                        textAlign = TextAlign.End,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
                 OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    placeholder = { Text("Tìm tên hàng...") },
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                    value = state.paidText,
+                    onValueChange = viewModel::setPaid,
+                    label = { Text("Đã trả nhà cung cấp (VNĐ)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                val filtered = state.products.filter { query.isBlank() || it.name.contains(query, ignoreCase = true) }
-                LazyColumn(modifier = Modifier.height(200.dp)) {
-                    items(filtered, key = { it.id }) { p ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(if (selected?.id == p.id) HitasColors.SurfaceMuted else HitasColors.Background)
-                                .clickable {
-                                    selected = p
-                                    unitId = p.purchaseUnitId.ifEmpty { p.units.firstOrNull()?.id.orEmpty() }
-                                }
-                                .padding(horizontal = 8.dp, vertical = 12.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text(p.name, style = MaterialTheme.typography.titleMedium)
-                            Text(p.category, style = MaterialTheme.typography.bodySmall)
-                        }
-                        HorizontalDivider(color = HitasColors.Border)
-                    }
-                }
-                selected?.let { p ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        p.units.forEach { u ->
-                            FilterChip(selected = unitId == u.id, onClick = { unitId = u.id }, label = { Text(u.name) })
+
+                state.error?.let { HitasAlertBanner(text = it) }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column {
+                        Text("Tổng nhập", style = MaterialTheme.typography.bodyMedium, color = HitasColors.InkMuted)
+                        if (state.debt > 0L) {
+                            Text(
+                                text = "Còn nợ NCC: ${VndFormat.format(state.debt)} đ",
+                                style = MaterialTheme.typography.bodySmall.copy(color = HitasColors.Accent),
+                            )
                         }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
-                            value = qtyText,
-                            onValueChange = { qtyText = it },
-                            label = { Text("Số lượng") },
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.weight(1f),
-                        )
-                        OutlinedTextField(
-                            value = costText,
-                            onValueChange = { costText = it },
-                            label = { Text("Giá nhập (đ)") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    HitasPrimaryButton(
-                        text = "Thêm vào phiếu nhập",
-                        onClick = {
-                            viewModel.addLine(p.id, unitId, qtyText, costText)
-                            showProductSheet = false
-                        },
+                    Text(
+                        text = "${VndFormat.format(state.total)} đ",
+                        style = TabularNumberStyle.copy(fontSize = 22.sp, fontWeight = FontWeight.Bold),
                     )
                 }
+
+                HitasPrimaryButton(
+                    text = "Lưu phiếu nhập",
+                    enabled = state.lines.isNotEmpty() && state.lines.none { it.needsCost },
+                    onClick = {
+                        scope.launch {
+                            val res = viewModel.submit()
+                            if (res is SubmitResult.Saved) {
+                                showCartSheet = false
+                                onSaved(res.number)
+                            }
+                        }
+                    },
+                )
             }
         }
     }
 }
-
-
-

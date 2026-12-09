@@ -2,6 +2,7 @@ package com.example.hitasshop.feature.purchase
 
 import com.example.hitasshop.data.memory.InMemoryStore
 import com.example.hitasshop.domain.Fixtures
+import com.example.hitasshop.domain.QuickAddResult
 import com.example.hitasshop.domain.PurchaseOutcome
 import com.example.hitasshop.domain.model.PurchaseInvoice
 import com.example.hitasshop.domain.model.Supplier
@@ -136,5 +137,60 @@ class PurchaseViewModelTest {
         gate.complete(Unit)
         assertTrue(first.await() is SubmitResult.Saved)
         assertEquals(1, gated.calls)
+    }
+
+    private fun seededWithCost() = InMemoryStore().also {
+        runBlocking {
+            it.upsert(Fixtures.wire())
+            it.upsert(Supplier("s1", "Cadivi"))
+        }
+    }
+
+    @Test
+    fun `tap adds one purchase unit with the current cost prefilled and joins on repeat`() = runTest {
+        val s = seededWithCost()
+        val v = vm(s)
+        v.selectSupplier("s1")
+        v.tap("p1")
+        v.tap("p1")
+
+        val l = v.state.value.lines.single()
+        assertEquals("roll", l.unitId)
+        assertEquals(2000L, l.qtyBase)
+        assertEquals(200_000L, l.unitCost)
+    }
+
+    @Test
+    fun `a product without a known cost adds a line that blocks saving until a cost is typed`() = runTest {
+        val s = seededWithCost().also {
+            it.upsert(Fixtures.wire().copy(id = "p2", name = "Mới", currentCost = null))
+        }
+        val v = vm(s)
+        v.selectSupplier("s1")
+        v.tap("p2")
+
+        assertTrue(v.submit() is SubmitResult.Failed)
+        v.setCost(0, "180000")
+        assertTrue(v.submit() is SubmitResult.Saved)
+    }
+
+    @Test
+    fun `step down to zero removes the line`() = runTest {
+        val v = vm(seededWithCost())
+        v.selectSupplier("s1")
+        v.tap("p1")
+        v.step(0, -1)
+
+        assertTrue(v.state.value.lines.isEmpty())
+    }
+
+    @Test
+    fun `quick add supplier creates once and selects`() = runTest {
+        val s = seededWithCost()
+        val v = vm(s)
+
+        val r = v.quickAddSupplier(" Thịnh Phát ") as QuickAddResult.Created<Supplier>
+        assertEquals(r.item.id, v.state.value.selectedSupplierId)
+        assertTrue(v.quickAddSupplier("thinh phat") is QuickAddResult.Existing<*>)
     }
 }
