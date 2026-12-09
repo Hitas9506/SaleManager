@@ -10,9 +10,14 @@ import com.example.hitasshop.domain.SaleBuilder
 import com.example.hitasshop.domain.SaleDraft
 import com.example.hitasshop.domain.SaleDraftLine
 import com.example.hitasshop.domain.SaleOutcome
+import com.example.hitasshop.domain.VndFormat
+import com.example.hitasshop.domain.catalog.CatalogFilter
+import com.example.hitasshop.domain.catalog.DefaultUnit
+import com.example.hitasshop.domain.catalog.StockFilter
 import com.example.hitasshop.domain.model.Customer
 import com.example.hitasshop.domain.model.PriceTier
 import com.example.hitasshop.domain.model.Product
+import com.example.hitasshop.domain.model.UnitDef
 import com.example.hitasshop.domain.repo.CommitResult
 import com.example.hitasshop.domain.repo.CustomerRepository
 import com.example.hitasshop.domain.repo.ProductRepository
@@ -24,6 +29,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.math.BigDecimal
 import java.time.Clock
 import java.time.ZoneId
 import javax.inject.Inject
@@ -42,9 +48,27 @@ data class SaleUiLine(
     val lineTotal: Long,
 )
 
+data class CatalogItemUi(
+    val product: Product,
+    val priceText: String,
+    val stockText: String,
+    val outOfStock: Boolean,
+    val units: List<UnitDef>,
+    val cartUnitId: String?,
+    val cartUnitName: String?,
+    val cartCount: String?,
+    val cartLineIndex: Int?,
+)
+
 data class SaleUiState(
     val customers: List<Customer> = emptyList(),
     val products: List<Product> = emptyList(),
+    val catalog: List<CatalogItemUi> = emptyList(),
+    val query: String = "",
+    val category: String? = null,
+    val stockFilter: StockFilter = StockFilter.ALL,
+    val categories: List<String> = emptyList(),
+    val lineCount: Int = 0,
     val selectedCustomerId: String? = null,
     val tier: PriceTier = PriceTier.RETAIL,
     val lines: List<SaleUiLine> = emptyList(),
@@ -106,6 +130,48 @@ class SaleViewModel @Inject constructor(
 
     fun setTier(t: PriceTier) {
         _state.update { it.copy(tier = t, error = null) }
+        recompute()
+    }
+
+    fun setQuery(q: String) {
+        _state.update { it.copy(query = q) }
+        recompute()
+    }
+
+    fun setCategory(c: String?) {
+        _state.update { it.copy(category = c) }
+        recompute()
+    }
+
+    fun setStockFilter(f: StockFilter) {
+        _state.update { it.copy(stockFilter = f) }
+        recompute()
+    }
+
+    fun tap(productId: String) {
+        val product = productMap[productId] ?: return
+        if (product.units.isEmpty()) return
+        val unit = DefaultUnit.pick(product, _state.value.tier)
+        val idx = entries.indexOfFirst { it.productId == productId && it.unitId == unit.id }
+        if (idx >= 0) {
+            val current = entries[idx]
+            entries[idx] = current.copy(qtyBase = current.qtyBase + unit.factor)
+        } else {
+            entries += DraftEntry(productId, unit.id, unit.factor)
+        }
+        _state.update { it.copy(error = null) }
+        recompute()
+    }
+
+    fun step(index: Int, deltaUnits: Int) {
+        stepLineQty(index, deltaUnits.toLong())
+    }
+
+    fun setLineUnit(index: Int, unitId: String) {
+        val entry = entries.getOrNull(index) ?: return
+        val unit = productMap[entry.productId]?.units?.find { it.id == unitId } ?: return
+        entries[index] = entry.copy(unitId = unit.id, qtyBase = unit.factor, overrideUnitPrice = null)
+        _state.update { it.copy(error = null) }
         recompute()
     }
 
@@ -188,9 +254,8 @@ class SaleViewModel @Inject constructor(
                         entries.clear()
                         paidManuallyEdited = false
                         pendingNumber = null
-                        _state.update {
-                            it.copy(lines = emptyList(), total = 0L, paid = 0L, paidText = "", debt = 0L, preview = null, error = null)
-                        }
+                        recompute()
+                        _state.update { it.copy(error = null) }
                         SubmitResult.Saved(number)
                     }
                     is CommitResult.Failed -> {
@@ -250,8 +315,36 @@ class SaleViewModel @Inject constructor(
                 now = clock.instant(),
             )
         }
+
+        val allProducts = productMap.values.toList()
+        val categories = CatalogFilter.categories(allProducts)
+        val filteredProducts = CatalogFilter.apply(allProducts, current.query, current.category, current.stockFilter)
+        val catalogItems = filteredProducts.mapNotNull { product ->
+            if (product.units.isEmpty()) return@mapNotNull null
+            val defaultUnit = DefaultUnit.pick(product, current.tier)
+            val price = PriceResolver.price(product, defaultUnit.id, current.tier)
+            val priceText = price?.let { "${VndFormat.format(it)}đ/${defaultUnit.name}" } ?: "Chưa có giá"
+            val stockText = Quantities.format(product.stockBase, product.units)
+            val firstIdx = uiLines.indexOfFirst { it.productId == product.id }
+            val firstLine = if (firstIdx >= 0) uiLines[firstIdx] else null
+            CatalogItemUi(
+                product = product,
+                priceText = priceText,
+                stockText = stockText,
+                outOfStock = product.stockBase <= 0L,
+                units = product.units,
+                cartUnitId = firstLine?.unitId,
+                cartUnitName = firstLine?.unitName,
+                cartCount = firstLine?.let { formatRawCount(it.qtyBase, it.factor) },
+                cartLineIndex = if (firstIdx >= 0) firstIdx else null,
+            )
+        }
+
         _state.update {
             it.copy(
+                catalog = catalogItems,
+                categories = categories,
+                lineCount = uiLines.size,
                 lines = uiLines,
                 total = total,
                 paid = paid,
@@ -261,6 +354,17 @@ class SaleViewModel @Inject constructor(
             )
         }
     }
+
+    private fun formatRawCount(qtyBase: Long, factor: Long): String =
+        if (factor > 0L && qtyBase % factor == 0L) {
+            (qtyBase / factor).toString()
+        } else {
+            BigDecimal.valueOf(qtyBase)
+                .divide(BigDecimal.valueOf(factor.coerceAtLeast(1L)))
+                .stripTrailingZeros()
+                .toPlainString()
+                .replace('.', ',')
+        }
 
     private fun setError(msg: String) {
         _state.update { it.copy(error = msg) }

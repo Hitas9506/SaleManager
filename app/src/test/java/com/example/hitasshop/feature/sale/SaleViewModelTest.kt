@@ -18,6 +18,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -154,5 +155,97 @@ class SaleViewModelTest {
         gate.complete(Unit)
         assertTrue(first.await() is SubmitResult.Saved)
         assertEquals(1, gated.calls)
+    }
+
+    @Test
+    fun `tap adds one default unit and a second tap joins the same line`() = runTest {
+        val v = vm(seeded())
+        v.tap("p1")
+        v.tap("p1")
+        assertEquals(1, v.state.value.lines.size)
+        assertEquals("m", v.state.value.lines[0].unitId)
+        assertEquals(200L, v.state.value.lines[0].qtyBase)
+    }
+
+    @Test
+    fun `step down to zero removes the line and step keeps an overridden price`() = runTest {
+        val v = vm(seeded())
+        v.tap("p1")
+        v.overridePrice(0, 20_000)
+        v.step(0, +1)
+        assertEquals(20_000L, v.state.value.lines[0].unitPrice)
+        assertEquals(200L, v.state.value.lines[0].qtyBase)
+        v.step(0, -1)
+        v.step(0, -1)
+        assertTrue(v.state.value.lines.isEmpty())
+    }
+
+    @Test
+    fun `changing unit resets to one unit of the new unit with its list price`() = runTest {
+        val v = vm(seeded())
+        v.tap("p1")
+        v.step(0, +2)
+        v.setLineUnit(0, "roll")
+        assertEquals(1000L, v.state.value.lines[0].qtyBase)
+        assertEquals(230_000L, v.state.value.lines[0].listPrice)
+    }
+
+    @Test
+    fun `tap in another unit creates a second line`() = runTest {
+        val v = vm(seeded())
+        v.tap("p1")
+        v.setLineUnit(0, "roll")
+        v.tap("p1")
+        assertEquals(2, v.state.value.lines.size)
+    }
+
+    @Test
+    fun `out of stock product can be tapped and the preview explains why`() = runTest {
+        val s = seeded().also { it.upsert(Fixtures.wire(stockBase = 0, stockValue = 0).copy(id = "p2", name = "Hết")) }
+        val v = vm(s)
+        v.tap("p2")
+        assertEquals(1, v.state.value.lines.size)
+        assertTrue((v.state.value.preview as SaleOutcome.Rejected).error is SaleError.InsufficientStock)
+    }
+
+    @Test
+    fun `tier without prices still adds the smallest unit and preview says no price`() = runTest {
+        val v = vm(seeded())
+        v.setTier(PriceTier.CONTRACTOR)
+        v.tap("p1")
+        assertEquals("cm", v.state.value.lines[0].unitId)
+        assertTrue((v.state.value.preview as SaleOutcome.Rejected).error is SaleError.NoPrice)
+    }
+
+    @Test
+    fun `catalog rows show tier price, cart count and follow the search`() = runTest {
+        val v = vm(seeded())
+        advanceUntilIdle()
+        assertEquals("25.000đ/m", v.state.value.catalog.single().priceText)
+        v.tap("p1")
+        v.tap("p1")
+        advanceUntilIdle()
+        assertEquals("2", v.state.value.catalog.single().cartCount)
+        v.setQuery("zzz")
+        advanceUntilIdle()
+        assertTrue(v.state.value.catalog.isEmpty())
+        v.setQuery("")
+        v.setTier(PriceTier.CONTRACTOR)
+        advanceUntilIdle()
+        assertEquals("Chưa có giá", v.state.value.catalog.single().priceText)
+    }
+
+    @Test
+    fun `tap, step and setLineUnit keep pending invoice number across retry`() = runTest {
+        val s = seeded()
+        val flaky = FlakySales(s)
+        val v = vm(s, flaky)
+        v.tap("p1")
+        assertTrue(v.submit() is SubmitResult.Failed)
+        v.step(0, +1)
+        v.setLineUnit(0, "roll")
+        v.tap("p1")
+        assertTrue(v.submit() is SubmitResult.Saved)
+        assertEquals(1, flaky.numbers.distinct().size)
     }
 }
