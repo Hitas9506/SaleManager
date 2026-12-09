@@ -76,6 +76,23 @@ class InMemoryStore :
         }
     }
 
+    override suspend fun createMissing(products: List<Product>): Int {
+        if (products.isEmpty()) return 0
+        var added = 0
+        this.products.update { map ->
+            val next = map.toMutableMap()
+            for (p in products) {
+                require(p.id.isNotBlank()) { "Starter product id must not be blank" }
+                if (!next.containsKey(p.id)) {
+                    next[p.id] = p
+                    added++
+                }
+            }
+            next
+        }
+        return added
+    }
+
     override suspend fun updateCosts(updates: List<CostUpdate>) {
         products.update { map ->
             val next = map.toMutableMap()

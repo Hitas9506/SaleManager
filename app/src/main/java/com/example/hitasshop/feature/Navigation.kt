@@ -59,14 +59,16 @@ class StoreSeedViewModel @Inject constructor(
     val state: StateFlow<State> = _state.asStateFlow()
 
     suspend fun seed() {
-        if (_state.value is State.Loading) return
+        if (_state.value !is State.Idle) return
         _state.value = State.Loading
         _state.value = State.Completed(seeder.seedIfNeeded())
     }
 
     suspend fun retry() {
-        _state.value = State.Idle
-        seed()
+        val current = _state.value as? State.Completed ?: return
+        if (current.result !is StarterProductSeeder.Result.Failed) return
+        _state.value = State.Loading
+        _state.value = State.Completed(seeder.seedIfNeeded())
     }
 }
 

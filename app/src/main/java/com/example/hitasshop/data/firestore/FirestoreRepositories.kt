@@ -85,6 +85,26 @@ class FirestoreProductRepository @Inject constructor(
         col.document(product.id).update(product.toDetailsMap()).await()
     }
 
+    override suspend fun createMissing(products: List<Product>): Int {
+        if (products.isEmpty()) return 0
+        var totalAdded = 0
+        for (chunk in products.chunked(400)) {
+            val chunkAdded = db.runTransaction { tx ->
+                val refs = chunk.map { p ->
+                    require(p.id.isNotBlank()) { "Product id is required for createMissing" }
+                    col.document(p.id) to p
+                }
+                val missing = refs.filter { (ref, _) -> !tx.get(ref).exists() }
+                for ((ref, product) in missing) {
+                    tx.set(ref, product.toMap())
+                }
+                missing.size
+            }.await()
+            totalAdded += chunkAdded
+        }
+        return totalAdded
+    }
+
     override suspend fun updateCosts(updates: List<CostUpdate>) {
         if (updates.isEmpty()) return
         val batch = db.batch()

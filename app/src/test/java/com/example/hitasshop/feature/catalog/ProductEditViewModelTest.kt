@@ -85,6 +85,7 @@ class ProductEditViewModelTest {
                 updateDetailsCalls++
                 backing.updateDetails(product)
             }
+            override suspend fun createMissing(products: List<Product>): Int = backing.createMissing(products)
             override suspend fun updateCosts(updates: List<CostUpdate>) = backing.updateCosts(updates)
             override suspend fun linkSupplierCode(productId: String, supplierId: String, code: String) =
                 backing.linkSupplierCode(productId, supplierId, code)

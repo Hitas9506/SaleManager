@@ -45,6 +45,7 @@ interface ProductRepository {
     suspend fun get(id: String): Product?
     suspend fun upsert(product: Product): String
     suspend fun updateDetails(product: Product)
+    suspend fun createMissing(products: List<Product>): Int
     suspend fun updateCosts(updates: List<CostUpdate>)
     suspend fun linkSupplierCode(productId: String, supplierId: String, code: String)
     suspend fun adjustStock(productId: String, deltaBase: Long, deltaValue: Long, note: String)
