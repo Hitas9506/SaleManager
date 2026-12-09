@@ -1,7 +1,7 @@
 package com.example.hitasshop.domain.assistant
 
+import com.example.hitasshop.domain.TextFold
 import com.example.hitasshop.domain.model.Product
-import java.text.Normalizer
 import java.util.Locale
 
 object NameNormalizer {
@@ -18,19 +18,7 @@ data class Scored(
 )
 
 object ProductMatcher {
-    private val multiSpace = Regex("\\s+")
-    private val combiningMarks = Regex("\\p{Mn}+")
-    private val viLocale = Locale("vi")
-
-    internal fun fold(s: String): String {
-        val decomposed = Normalizer.normalize(s, Normalizer.Form.NFD)
-        return combiningMarks.replace(decomposed, "")
-            .replace('đ', 'd')
-            .replace('Đ', 'd')
-            .lowercase(viLocale)
-            .trim()
-            .replace(multiSpace, " ")
-    }
+    internal fun fold(s: String): String = TextFold.fold(s)
 
     private fun tokenSet(s: String): Set<String> =
         fold(s).split(' ').filter { it.isNotEmpty() }.toSet()

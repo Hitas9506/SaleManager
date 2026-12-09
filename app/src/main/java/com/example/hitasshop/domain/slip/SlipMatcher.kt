@@ -1,9 +1,9 @@
 package com.example.hitasshop.domain.slip
 
-import com.example.hitasshop.domain.PriceResolver
 import com.example.hitasshop.domain.Quantities
 import com.example.hitasshop.domain.assistant.ProductMatcher
 import com.example.hitasshop.domain.assistant.Scored
+import com.example.hitasshop.domain.catalog.DefaultUnit
 import com.example.hitasshop.domain.model.PriceTier
 import com.example.hitasshop.domain.model.Product
 import com.example.hitasshop.domain.model.UnitDef
@@ -58,8 +58,7 @@ object SlipMatcher {
     ): Resolved {
         val assumed = unitText.isBlank()
         val unit = if (assumed) {
-            val sorted = product.units.sortedBy { it.factor }
-            sorted.firstOrNull { PriceResolver.price(product, it.id, tier) != null } ?: sorted.firstOrNull()
+            if (product.units.isEmpty()) null else DefaultUnit.pick(product, tier)
         } else {
             val target = foldUnitName(unitText)
             product.units.firstOrNull { ProductMatcher.fold(it.name) == target }
