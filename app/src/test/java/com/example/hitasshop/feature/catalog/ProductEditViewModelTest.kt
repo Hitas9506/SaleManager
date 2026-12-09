@@ -2,6 +2,9 @@ package com.example.hitasshop.feature.catalog
 
 import com.example.hitasshop.data.memory.InMemoryStore
 import com.example.hitasshop.domain.Fixtures
+import com.example.hitasshop.domain.PriceResolver
+import com.example.hitasshop.domain.catalog.UnitTemplate
+import com.example.hitasshop.domain.model.PriceTier
 import com.example.hitasshop.domain.model.Product
 import com.example.hitasshop.domain.repo.ProductRepository
 import kotlinx.coroutines.Dispatchers
@@ -13,6 +16,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -99,5 +103,46 @@ class ProductEditViewModelTest {
         createVm.addUnit("cái", 1)
         createVm.save()
         assertEquals(1, upsertCalls)
+    }
+
+    @Test
+    fun `a quick-added product sells at all three tiers`() = runTest {
+        val s = InMemoryStore()
+        val vm = ProductEditViewModel(s, null)
+        vm.setName("Dây mới")
+        vm.applyTemplate(UnitTemplate.ROLL_METRE)
+        vm.setRetailPrice("25.000")
+        val p = s.get((vm.save() as SaveResult.Saved).id)!!
+        PriceTier.entries.forEach {
+            assertEquals(it.name, 25_000L, PriceResolver.price(p, "m", it))
+        }
+        assertEquals(0L, p.stockBase)
+        assertNull(p.currentCost)
+    }
+
+    @Test
+    fun `a customised tier follows the retail price by its percentage`() = runTest {
+        val vm = ProductEditViewModel(InMemoryStore(), null)
+        vm.setName("X")
+        vm.applyTemplate(UnitTemplate.PIECE)
+        vm.setRetailPrice("20.000")
+        vm.setTierPercent(PriceTier.CONTRACTOR, -1000)
+        vm.setRetailPrice("30.000")
+        val rules = vm.state.value.prices.associate { it.tier to it.value }
+        assertEquals(30_000L, rules[PriceTier.RETAIL])
+        assertEquals(27_000L, rules[PriceTier.CONTRACTOR])
+        assertEquals(30_000L, rules[PriceTier.WALK_IN])
+    }
+
+    @Test
+    fun `blank name, zero price and unreadable price are rejected`() = runTest {
+        val vm = ProductEditViewModel(InMemoryStore(), null)
+        vm.applyTemplate(UnitTemplate.PIECE)
+        assertTrue(vm.save() is SaveResult.Invalid)
+        vm.setName("X")
+        vm.setRetailPrice("0")
+        assertTrue(vm.save() is SaveResult.Invalid)
+        vm.setRetailPrice("abc")
+        assertTrue(vm.save() is SaveResult.Invalid)
     }
 }

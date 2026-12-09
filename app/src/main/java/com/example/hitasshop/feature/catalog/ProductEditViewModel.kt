@@ -4,6 +4,9 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.hitasshop.domain.PriceResolver
+import com.example.hitasshop.domain.catalog.TierPricing
+import com.example.hitasshop.domain.catalog.UnitTemplate
+import com.example.hitasshop.domain.import.MoneyParser
 import com.example.hitasshop.domain.model.PriceKind
 import com.example.hitasshop.domain.model.PriceRule
 import com.example.hitasshop.domain.model.PriceTier
@@ -26,6 +29,14 @@ data class ProductEditState(
     val units: List<UnitDef> = emptyList(),
     val purchaseUnitId: String = "",
     val prices: List<PriceRule> = emptyList(),
+    val selectedTemplate: UnitTemplate? = null,
+    val priceUnitId: String = "",
+    val retailPriceText: String = "",
+    val tierPercents: Map<PriceTier, Int> = mapOf(
+        PriceTier.CONTRACTOR to 0,
+        PriceTier.WALK_IN to 0,
+    ),
+    val priceError: String? = null,
     val error: String? = null,
 )
 
@@ -47,6 +58,7 @@ class ProductEditViewModel(
     ) : this(repo, savedStateHandle.get<String>("productId")?.takeIf { it != "new" })
 
     private var existing: Product? = null
+    private var customTiers = mutableMapOf<PriceTier, Int>()
     private val _state = MutableStateFlow(ProductEditState())
     val state: StateFlow<ProductEditState> = _state.asStateFlow()
 
@@ -55,6 +67,7 @@ class ProductEditViewModel(
             viewModelScope.launch {
                 repo.get(productId)?.let { p ->
                     existing = p
+                    val retailRule = p.prices.firstOrNull { it.tier == PriceTier.RETAIL && it.kind == PriceKind.FIXED }
                     _state.value = ProductEditState(
                         id = p.id,
                         name = p.name,
@@ -62,6 +75,8 @@ class ProductEditViewModel(
                         units = p.units,
                         purchaseUnitId = p.purchaseUnitId,
                         prices = p.prices,
+                        priceUnitId = retailRule?.unitId ?: p.purchaseUnitId,
+                        retailPriceText = retailRule?.value?.toString().orEmpty(),
                     )
                 }
             }
@@ -71,12 +86,93 @@ class ProductEditViewModel(
     fun setName(value: String) = _state.update { it.copy(name = value, error = null) }
     fun setCategory(value: String) = _state.update { it.copy(category = value, error = null) }
 
+    fun applyTemplate(t: UnitTemplate) {
+        customTiers.clear()
+        _state.update {
+            it.copy(
+                selectedTemplate = t,
+                units = t.units,
+                purchaseUnitId = t.purchaseUnitId,
+                priceUnitId = t.priceUnitId,
+                prices = emptyList(),
+                retailPriceText = "",
+                tierPercents = mapOf(PriceTier.CONTRACTOR to 0, PriceTier.WALK_IN to 0),
+                priceError = null,
+                error = null,
+            )
+        }
+    }
+
+    fun setRetailPrice(text: String) {
+        val parsed = MoneyParser.parse(text)
+        if (parsed == null || parsed <= 0L) {
+            _state.update {
+                it.copy(
+                    retailPriceText = text,
+                    priceError = "Giá không hợp lệ. Nhập số lớn hơn 0.",
+                    error = null,
+                )
+            }
+            return
+        }
+        _state.update { s ->
+            val targetUnitId = s.priceUnitId.ifEmpty {
+                s.units.sortedBy { it.factor }.firstOrNull()?.id.orEmpty()
+            }
+            if (targetUnitId.isEmpty()) {
+                return@update s.copy(retailPriceText = text, priceError = null, error = null)
+            }
+            val remaining = s.prices.filterNot { it.unitId == targetUnitId }
+            val generated = PriceTier.entries.map { tier ->
+                val value = if (tier == PriceTier.RETAIL) {
+                    parsed
+                } else {
+                    customTiers[tier]?.let { bp -> TierPricing.derive(parsed, bp) } ?: parsed
+                }
+                PriceRule(targetUnitId, tier, PriceKind.FIXED, value)
+            }
+            s.copy(
+                retailPriceText = text,
+                priceUnitId = targetUnitId,
+                prices = remaining + generated,
+                priceError = null,
+                error = null,
+            )
+        }
+    }
+
+    fun setTierPercent(tier: PriceTier, percentBp: Int) {
+        if (tier == PriceTier.RETAIL) return
+        customTiers[tier] = percentBp
+        _state.update { s ->
+            val nextPercents = s.tierPercents + (tier to percentBp)
+            val targetUnitId = s.priceUnitId.ifEmpty {
+                s.units.sortedBy { it.factor }.firstOrNull()?.id.orEmpty()
+            }
+            val retail = MoneyParser.parse(s.retailPriceText)?.takeIf { it > 0L }
+                ?: s.prices.firstOrNull {
+                    it.unitId == targetUnitId && it.tier == PriceTier.RETAIL && it.kind == PriceKind.FIXED
+                }?.value
+            if (retail == null || targetUnitId.isEmpty()) {
+                return@update s.copy(tierPercents = nextPercents, error = null)
+            }
+            val derived = TierPricing.derive(retail, percentBp)
+            val filtered = s.prices.filterNot { it.unitId == targetUnitId && it.tier == tier }
+            s.copy(
+                tierPercents = nextPercents,
+                prices = filtered + PriceRule(targetUnitId, tier, PriceKind.FIXED, derived),
+                error = null,
+            )
+        }
+    }
+
     fun addUnit(name: String, factor: Long) {
         val unit = UnitDef(id = UUID.randomUUID().toString(), name = name.trim(), factor = factor)
         _state.update { s ->
             val nextUnits = s.units + unit
             val nextPurchase = s.purchaseUnitId.ifEmpty { unit.id }
-            s.copy(units = nextUnits, purchaseUnitId = nextPurchase, error = null)
+            val nextPriceUnit = s.priceUnitId.ifEmpty { unit.id }
+            s.copy(units = nextUnits, purchaseUnitId = nextPurchase, priceUnitId = nextPriceUnit, error = null)
         }
     }
 
@@ -84,8 +180,15 @@ class ProductEditViewModel(
         _state.update { s ->
             val nextUnits = s.units.filterNot { it.id == unitId }
             val nextPurchase = if (s.purchaseUnitId == unitId) nextUnits.firstOrNull()?.id.orEmpty() else s.purchaseUnitId
+            val nextPriceUnit = if (s.priceUnitId == unitId) nextUnits.firstOrNull()?.id.orEmpty() else s.priceUnitId
             val nextPrices = s.prices.filterNot { it.unitId == unitId }
-            s.copy(units = nextUnits, purchaseUnitId = nextPurchase, prices = nextPrices, error = null)
+            s.copy(
+                units = nextUnits,
+                purchaseUnitId = nextPurchase,
+                priceUnitId = nextPriceUnit,
+                prices = nextPrices,
+                error = null,
+            )
         }
     }
 
@@ -94,7 +197,7 @@ class ProductEditViewModel(
     fun setPrice(unitId: String, tier: PriceTier, kind: PriceKind, value: Long) {
         _state.update { s ->
             val filtered = s.prices.filterNot { it.unitId == unitId && it.tier == tier }
-            s.copy(prices = filtered + PriceRule(unitId, tier, kind, value), error = null)
+            s.copy(prices = filtered + PriceRule(unitId, tier, kind, value), priceError = null, error = null)
         }
     }
 
@@ -116,6 +219,10 @@ class ProductEditViewModel(
         val s = _state.value
         val trimmedName = s.name.trim()
         if (trimmedName.isEmpty()) return invalid("Tên hàng không được để trống")
+        if (s.priceError != null) return invalid(s.priceError)
+        if (s.selectedTemplate != null && s.prices.none { it.tier == PriceTier.RETAIL && it.value > 0L }) {
+            return invalid("Giá lẻ phải lớn hơn 0")
+        }
         if (s.units.isEmpty()) return invalid("Cần ít nhất một đơn vị")
         if (s.units.any { it.name.isBlank() || it.factor < 1L }) return invalid("Đơn vị không hợp lệ")
         if (s.units.count { it.factor == 1L } != 1) return invalid("Phải có đúng một đơn vị gốc hệ số 1")

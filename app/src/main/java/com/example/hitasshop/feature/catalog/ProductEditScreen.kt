@@ -1,14 +1,15 @@
 package com.example.hitasshop.feature.catalog
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
@@ -17,7 +18,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -38,8 +38,10 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.hitasshop.domain.VndFormat
+import com.example.hitasshop.domain.catalog.UnitTemplate
 import com.example.hitasshop.domain.model.PriceKind
 import com.example.hitasshop.domain.model.PriceTier
+import com.example.hitasshop.ui.components.FilterChip
 import com.example.hitasshop.ui.components.HitasAlertBanner
 import com.example.hitasshop.ui.components.HitasCard
 import com.example.hitasshop.ui.components.HitasPrimaryButton
@@ -149,9 +151,10 @@ fun ProductEditScreen(
                         Text("${u.name} (×${u.factor})", style = MaterialTheme.typography.bodyMedium)
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             FilterChip(
+                                text = "ĐV nhập",
                                 selected = state.purchaseUnitId == u.id,
                                 onClick = { viewModel.setPurchaseUnit(u.id) },
-                                label = { Text("ĐV nhập") },
+                                isGlass = false,
                             )
                             TextButton(onClick = { viewModel.removeUnit(u.id) }) {
                                 Text("Xóa", color = HitasColors.Accent)
@@ -166,36 +169,46 @@ fun ProductEditScreen(
                 HitasCard {
                     Text("Bảng giá", style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(6.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
                         state.units.forEach { u ->
                             FilterChip(
+                                text = u.name,
                                 selected = activeUnit.id == u.id,
                                 onClick = { selectedUnitId = u.id },
-                                label = { Text(u.name) },
+                                isGlass = false,
                             )
                         }
                     }
                     Text("Mức giá", style = MaterialTheme.typography.labelLarge, color = HitasColors.InkMuted)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
                         PriceTier.entries.forEach { t ->
                             FilterChip(
+                                text = tierLabel(t),
                                 selected = selectedTier == t,
                                 onClick = { selectedTier = t },
-                                label = { Text(tierLabel(t)) },
+                                isGlass = false,
                             )
                         }
                     }
                     Text("Cách tính", style = MaterialTheme.typography.labelLarge, color = HitasColors.InkMuted)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(
+                            text = "Cố định (đ)",
                             selected = selectedKind == PriceKind.FIXED,
                             onClick = { selectedKind = PriceKind.FIXED },
-                            label = { Text("Cố định (đ)") },
+                            isGlass = false,
                         )
                         FilterChip(
+                            text = "Lời (bp, 2500=25%)",
                             selected = selectedKind == PriceKind.MARKUP_BP,
                             onClick = { selectedKind = PriceKind.MARKUP_BP },
-                            label = { Text("Lời (bp, 2500=25%)") },
+                            isGlass = false,
                         )
                     }
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
