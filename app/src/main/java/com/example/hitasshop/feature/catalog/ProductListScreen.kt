@@ -1,7 +1,6 @@
 package com.example.hitasshop.feature.catalog
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,7 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -42,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.hitasshop.domain.PriceResolver
@@ -49,13 +48,16 @@ import com.example.hitasshop.domain.VndFormat
 import com.example.hitasshop.domain.catalog.DefaultUnit
 import com.example.hitasshop.domain.catalog.StockFilter
 import com.example.hitasshop.domain.model.PriceTier
+import com.example.hitasshop.ui.components.ActiveFilterStrip
+import com.example.hitasshop.ui.components.CatalogFilterSheet
 import com.example.hitasshop.ui.components.CategorySwatch
-import com.example.hitasshop.ui.components.FilterChip
+import com.example.hitasshop.ui.components.FilterActionButton
 import com.example.hitasshop.ui.components.GlassCircleButton
 import com.example.hitasshop.ui.components.HitasCard
 import com.example.hitasshop.ui.components.LocalHazeState
 import com.example.hitasshop.ui.components.SearchField
 import com.example.hitasshop.ui.components.StatusDot
+import com.example.hitasshop.ui.components.stockFilterLabel
 import com.example.hitasshop.ui.theme.HitasColors
 import com.example.hitasshop.ui.theme.TabularNumberStyle
 import dev.chrisbanes.haze.hazeSource
@@ -72,9 +74,15 @@ fun ProductListScreen(
     val state by viewModel.state.collectAsState()
     var showQuickAdd by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
+    var filterOpen by remember { mutableStateOf(false) }
 
     val hazeState = LocalHazeState.current
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
+    val activeFilters = buildList {
+        if (state.stock != StockFilter.ALL) add(stockFilterLabel(state.stock))
+        state.category?.let { add(it) }
+    }
 
     Box(
         modifier = Modifier
@@ -94,13 +102,25 @@ fun ProductListScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("Kho hàng", style = MaterialTheme.typography.headlineLarge)
+                Text(
+                    text = "Kho hàng",
+                    style = MaterialTheme.typography.headlineLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     TextButton(onClick = onOpenPurchase) {
-                        Text("Nhập hàng", color = HitasColors.Accent, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            text = "Nhập hàng",
+                            color = HitasColors.Accent,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
                     }
                     GlassCircleButton(
                         onClick = { showQuickAdd = true },
@@ -134,42 +154,38 @@ fun ProductListScreen(
                 }
             }
 
-            SearchField(
-                value = state.query,
-                onValueChange = viewModel::setQuery,
-                placeholder = "Tìm hàng, mã nhà cung cấp",
-                modifier = Modifier.padding(horizontal = 16.dp),
-            )
-
-            Spacer(Modifier.height(8.dp))
-
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                StockFilter.entries.forEach { sf ->
-                    FilterChip(
-                        text = stockLabel(sf),
-                        selected = state.stock == sf,
-                        onClick = { viewModel.setStockFilter(sf) },
-                        isGlass = false,
-                    )
-                }
-                state.categories.forEach { cat ->
-                    val picked = state.category == cat
-                    FilterChip(
-                        text = cat,
-                        selected = picked,
-                        onClick = { viewModel.setCategory(if (picked) null else cat) },
-                        isGlass = false,
-                    )
-                }
+                SearchField(
+                    value = state.query,
+                    onValueChange = viewModel::setQuery,
+                    placeholder = "Tìm hàng, mã nhà cung cấp",
+                    modifier = Modifier.weight(1f),
+                )
+                FilterActionButton(
+                    activeCount = activeFilters.size,
+                    onClick = { filterOpen = true },
+                    modifier = Modifier.testTag("stock_filter_button"),
+                )
             }
 
-            Spacer(Modifier.height(8.dp))
+            if (activeFilters.isNotEmpty()) {
+                ActiveFilterStrip(
+                    labels = activeFilters,
+                    onClearAll = {
+                        viewModel.setStockFilter(StockFilter.ALL)
+                        viewModel.setCategory(null)
+                    },
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+            } else {
+                Spacer(Modifier.height(10.dp))
+            }
 
             LazyColumn(
                 modifier = Modifier
@@ -222,6 +238,8 @@ fun ProductListScreen(
                                     text = p.name,
                                     style = MaterialTheme.typography.titleMedium,
                                     color = HitasColors.Ink,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                                 when {
                                     row.negativeStock -> Surface(
@@ -241,13 +259,15 @@ fun ProductListScreen(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                                     ) {
-                                        StatusDot(color = HitasColors.Accent, size = 6.dp)
+                                        StatusDot(color = HitasColors.Danger, size = 6.dp)
                                         Text(
                                             text = "Hết hàng",
                                             style = MaterialTheme.typography.bodySmall.copy(
-                                                color = HitasColors.Accent,
+                                                color = HitasColors.Danger,
                                                 fontWeight = FontWeight.Medium,
                                             ),
+                                            maxLines = 1,
+                                            softWrap = false,
                                         )
                                     }
                                     else -> Row(
@@ -259,6 +279,8 @@ fun ProductListScreen(
                                             text = "Tồn: ${row.stockText}",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = HitasColors.InkMuted,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                         )
                                     }
                                 }
@@ -271,12 +293,30 @@ fun ProductListScreen(
                                     fontWeight = FontWeight.Bold,
                                 ),
                                 textAlign = TextAlign.End,
+                                maxLines = 1,
+                                softWrap = false,
                             )
                         }
                     }
                 }
             }
         }
+    }
+
+    if (filterOpen) {
+        CatalogFilterSheet(
+            showStockFilter = true,
+            selectedStock = state.stock,
+            onSelectStock = viewModel::setStockFilter,
+            categories = state.categories,
+            selectedCategory = state.category,
+            onSelectCategory = viewModel::setCategory,
+            onClearAll = {
+                viewModel.setStockFilter(StockFilter.ALL)
+                viewModel.setCategory(null)
+            },
+            onDismiss = { filterOpen = false },
+        )
     }
 
     if (showQuickAdd) {
@@ -289,11 +329,4 @@ fun ProductListScreen(
             },
         )
     }
-}
-
-private fun stockLabel(sf: StockFilter): String = when (sf) {
-    StockFilter.ALL -> "Tất cả"
-    StockFilter.IN_STOCK -> "Còn hàng"
-    StockFilter.OUT_OF_STOCK -> "Hết hàng"
-    StockFilter.NEGATIVE -> "Tồn âm"
 }

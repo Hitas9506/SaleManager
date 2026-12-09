@@ -42,6 +42,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -325,9 +326,11 @@ fun SlipScanScreen(
             filtered.sortedWith(compareByDescending<com.example.hitasshop.domain.model.Product> { it.id in candidateIds }.thenBy { TextFold.fold(it.name) })
         }
 
+        val productSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ModalBottomSheet(
             onDismissRequest = { editingProductIndex = null },
-            containerColor = HitasColors.Background,
+            sheetState = productSheetState,
+            containerColor = HitasColors.Surface,
         ) {
             Column(
                 modifier = Modifier

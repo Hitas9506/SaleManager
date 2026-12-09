@@ -69,7 +69,7 @@ data class SaleUiState(
     val catalog: List<CatalogItemUi> = emptyList(),
     val query: String = "",
     val category: String? = null,
-    val stockFilter: StockFilter = StockFilter.ALL,
+    val stockFilter: StockFilter = StockFilter.IN_STOCK,
     val categories: List<String> = emptyList(),
     val lineCount: Int = 0,
     val selectedCustomerId: String? = null,
@@ -426,7 +426,7 @@ class SaleViewModel @Inject constructor(
 
         val allProducts = productMap.values.toList()
         val categories = CatalogFilter.categories(allProducts)
-        val filteredProducts = CatalogFilter.apply(allProducts, current.query, current.category, current.stockFilter)
+        val filteredProducts = CatalogFilter.apply(allProducts, current.query, current.category, StockFilter.IN_STOCK)
         val catalogItems = filteredProducts.mapNotNull { product ->
             if (product.units.isEmpty()) return@mapNotNull null
             val defaultUnit = DefaultUnit.pick(product, current.tier)

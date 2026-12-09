@@ -1,5 +1,6 @@
 package com.example.hitasshop.feature.sale
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -10,6 +11,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -21,9 +24,10 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -33,15 +37,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.hitasshop.domain.SaleOutcome
 import com.example.hitasshop.domain.SaleWarning
 import com.example.hitasshop.domain.VndFormat
+import com.example.hitasshop.domain.model.PriceTier
 import com.example.hitasshop.ui.components.HitasAlertBanner
 import com.example.hitasshop.ui.components.HitasCard
-import com.example.hitasshop.ui.components.HitasInputField
 import com.example.hitasshop.ui.components.HitasPrimaryButton
 import com.example.hitasshop.ui.theme.HitasColors
 import com.example.hitasshop.ui.theme.TabularNumberStyle
@@ -51,6 +57,7 @@ import java.math.BigDecimal
 @Composable
 fun CartSheet(
     state: SaleUiState,
+    onTierChange: (PriceTier) -> Unit = {},
     onPrice: (Int, Long?) -> Unit,
     onStep: (Int, Int) -> Unit,
     onPaid: (String) -> Unit,
@@ -68,26 +75,41 @@ fun CartSheet(
         ?.toSet()
         .orEmpty()
     val productMap = remember(state.products) { state.products.associateBy { it.id } }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     ModalBottomSheet(
         onDismissRequest = onClose,
+        sheetState = sheetState,
         containerColor = HitasColors.Background,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .navigationBarsPadding()
+                .imePadding()
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text(
-                text = "Giỏ hàng (${state.lineCount} dòng)",
+                text = "Thanh toán hóa đơn (${state.lineCount} dòng)",
                 style = MaterialTheme.typography.headlineSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
+
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = "Loại khách hàng",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = HitasColors.InkMuted,
+                )
+                TierSegmented(selected = state.tier, onSelect = onTierChange)
+            }
 
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 280.dp),
+                    .heightIn(max = 300.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 itemsIndexed(state.lines) { idx, line ->
@@ -101,14 +123,20 @@ fun CartSheet(
                             Text(
                                 text = line.productName,
                                 style = MaterialTheme.typography.titleMedium,
-                                modifier = Modifier.weight(1f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(end = 8.dp),
                             )
                             Text(
                                 text = "${VndFormat.format(line.lineTotal)}đ",
                                 style = TabularNumberStyle.copy(
                                     fontWeight = FontWeight.Bold,
-                                    color = if (belowCost) HitasColors.Accent else HitasColors.Ink,
+                                    color = if (belowCost) HitasColors.Warning else HitasColors.Ink,
                                 ),
+                                maxLines = 1,
+                                softWrap = false,
                             )
                         }
                         Spacer(Modifier.height(6.dp))
@@ -119,40 +147,49 @@ fun CartSheet(
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
                                 SheetStepButton("−", "Giảm ${line.productName}") { onStep(idx, -1) }
                                 Text(
                                     text = "${formatSheetQty(line.qtyBase, line.factor)} ${line.unitName}",
                                     style = TabularNumberStyle,
+                                    maxLines = 1,
+                                    softWrap = false,
                                 )
                                 SheetStepButton("+", "Tăng ${line.productName}") { onStep(idx, +1) }
                             }
-                            Text(
-                                text = "${VndFormat.format(line.unitPrice)}đ/${line.unitName}",
-                                style = TabularNumberStyle.copy(
-                                    color = HitasColors.Accent,
-                                    fontWeight = FontWeight.Medium,
-                                ),
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable {
-                                        editingPriceIndex = idx
-                                        overrideText = line.unitPrice.toString()
-                                    }
-                                    .padding(horizontal = 6.dp, vertical = 4.dp),
-                            )
+                            Surface(
+                                onClick = {
+                                    editingPriceIndex = idx
+                                    overrideText = line.unitPrice.toString()
+                                },
+                                shape = RoundedCornerShape(10.dp),
+                                color = HitasColors.AccentTint,
+                                border = BorderStroke(0.5.dp, HitasColors.Accent),
+                            ) {
+                                Text(
+                                    text = "${VndFormat.format(line.unitPrice)}đ/${line.unitName}",
+                                    style = TabularNumberStyle.copy(
+                                        color = HitasColors.OnAccentTint,
+                                        fontWeight = FontWeight.SemiBold,
+                                    ),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                )
+                            }
                         }
                         if (line.isOverridden) {
+                            Spacer(Modifier.height(4.dp))
                             Text(
-                                text = "đã sửa · Niêm yết ${VndFormat.format(line.listPrice)}đ",
+                                text = "Đã sửa giá · Niêm yết ${VndFormat.format(line.listPrice)}đ",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = HitasColors.InkMuted,
                             )
                         }
                         if (belowCost) {
                             Spacer(Modifier.height(6.dp))
-                            androidx.compose.material3.Surface(
+                            Surface(
                                 shape = RoundedCornerShape(10.dp),
                                 color = HitasColors.WarningTint,
                                 modifier = Modifier.fillMaxWidth(),
@@ -171,40 +208,11 @@ fun CartSheet(
                 }
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Ghi nợ", style = MaterialTheme.typography.titleMedium)
-                    if (!state.canCredit) {
-                        Text(
-                            text = "Chọn khách để ghi nợ.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = HitasColors.InkMuted,
-                        )
-                    }
-                }
-                Switch(
-                    checked = state.onCredit,
-                    enabled = state.canCredit,
-                    onCheckedChange = onCredit,
-                )
-            }
-
-            if (state.onCredit) {
-                HitasInputField(
-                    value = state.paidText,
-                    onValueChange = onPaid,
-                    label = "Khách trả (đ)",
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                )
-                Text(
-                    text = "Còn nợ: ${VndFormat.format(state.debt)}đ",
-                    style = TabularNumberStyle.copy(color = HitasColors.Accent),
-                )
-            }
+            Text(
+                text = "Chạm vào ô đơn giá để điều chỉnh trực tiếp giá từng món",
+                style = MaterialTheme.typography.bodySmall,
+                color = HitasColors.InkMuted,
+            )
 
             if (state.preview is SaleOutcome.Rejected) {
                 HitasAlertBanner(text = SaleErrorText.of(state.preview.error, productMap))
@@ -225,31 +233,32 @@ fun CartSheet(
     editingPriceIndex?.let { idx ->
         AlertDialog(
             onDismissRequest = { editingPriceIndex = null },
-            containerColor = HitasColors.Background,
-            title = { Text("Sửa giá dòng") },
+            containerColor = HitasColors.Surface,
+            title = { Text("Điều chỉnh giá") },
             text = {
                 OutlinedTextField(
                     value = overrideText,
                     onValueChange = { overrideText = it },
                     label = { Text("Đơn giá mới (đ)") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
                     shape = RoundedCornerShape(12.dp),
                 )
             },
             confirmButton = {
                 TextButton(onClick = {
-                    val parsed = overrideText.trim().toLongOrNull()
+                    val parsed = overrideText.trim().replace(".", "").replace(",", "").toLongOrNull()
                     if (parsed != null && parsed >= 0L) {
                         onPrice(idx, parsed)
                     }
                     editingPriceIndex = null
-                }) { Text("Áp dụng", color = HitasColors.Accent) }
+                }) { Text("Áp dụng", color = HitasColors.Accent, fontWeight = FontWeight.SemiBold) }
             },
             dismissButton = {
                 TextButton(onClick = {
                     onPrice(idx, null)
                     editingPriceIndex = null
-                }) { Text("Khôi phục") }
+                }) { Text("Về giá niêm yết", color = HitasColors.InkMuted) }
             },
         )
     }
@@ -261,7 +270,7 @@ private fun SheetStepButton(symbol: String, description: String, onClick: () -> 
         modifier = Modifier
             .size(48.dp)
             .clip(RoundedCornerShape(12.dp))
-            .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = description, onClick = onClick),
+            .clickable(role = Role.Button, onClickLabel = description, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Box(

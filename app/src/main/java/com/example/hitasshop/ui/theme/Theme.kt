@@ -17,10 +17,10 @@ private val HitasLightColors = lightColorScheme(
     surfaceVariant = HitasColors.SurfaceSubtle,
     onSurfaceVariant = HitasColors.InkMuted,
     outline = HitasColors.Border,
-    error = HitasColors.Accent,
+    error = HitasColors.Danger,
     onError = HitasColors.OnAccent,
-    errorContainer = HitasColors.AccentTint,
-    onErrorContainer = HitasColors.OnAccentTint,
+    errorContainer = HitasColors.DangerTint,
+    onErrorContainer = HitasColors.OnDangerTint,
 )
 
 @Composable

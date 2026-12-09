@@ -136,7 +136,7 @@ class PurchaseViewModel @Inject constructor(
                     val nextQty = existing.qtyBase + unit.factor
                     this[idx] = existing.copy(
                         qtyBase = nextQty,
-                        lineTotal = LineMath.lineTotal(nextQty, existing.factor, existing.unitCost),
+                        lineTotal = LineMath.lineTotal(existing.unitCost, nextQty, existing.factor),
                     )
                 }
             } else {
@@ -149,7 +149,7 @@ class PurchaseViewModel @Inject constructor(
                     factor = unit.factor,
                     qtyBase = unit.factor,
                     unitCost = cost,
-                    lineTotal = LineMath.lineTotal(unit.factor, unit.factor, cost),
+                    lineTotal = LineMath.lineTotal(cost, unit.factor, unit.factor),
                     needsCost = cost <= 0L,
                 )
             }
@@ -169,7 +169,7 @@ class PurchaseViewModel @Inject constructor(
                 s.lines.toMutableList().apply {
                     this[index] = line.copy(
                         qtyBase = nextQty,
-                        lineTotal = LineMath.lineTotal(nextQty, line.factor, line.unitCost),
+                        lineTotal = LineMath.lineTotal(line.unitCost, nextQty, line.factor),
                     )
                 }
             }
@@ -185,7 +185,7 @@ class PurchaseViewModel @Inject constructor(
             val nextLines = s.lines.toMutableList().apply {
                 this[index] = line.copy(
                     unitCost = parsed,
-                    lineTotal = LineMath.lineTotal(line.qtyBase, line.factor, parsed),
+                    lineTotal = LineMath.lineTotal(parsed, line.qtyBase, line.factor),
                     needsCost = parsed <= 0L,
                 )
             }

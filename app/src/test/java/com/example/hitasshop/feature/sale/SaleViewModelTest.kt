@@ -316,4 +316,15 @@ class SaleViewModelTest {
         assertFalse(v.state.value.lines[0].isOverridden)
         assertTrue((v.state.value.preview as SaleOutcome.Rejected).error is SaleError.InsufficientStock)
     }
+
+    @Test
+    fun `out of stock and negative stock products are hidden from sale catalog`() = runTest {
+        val s = seeded().also {
+            it.upsert(Fixtures.wire(stockBase = 0L, stockValue = 0L).copy(id = "p_zero", name = "Hàng hết"))
+            it.upsert(Fixtures.wire(stockBase = -100L, stockValue = 0L).copy(id = "p_neg", name = "Hàng âm"))
+        }
+        val v = vm(s)
+        advanceUntilIdle()
+        assertEquals(listOf("p1"), v.state.value.catalog.map { it.product.id })
+    }
 }

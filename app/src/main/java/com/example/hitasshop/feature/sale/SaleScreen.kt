@@ -1,25 +1,21 @@
 package com.example.hitasshop.feature.sale
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.DropdownMenu
@@ -33,9 +29,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,13 +38,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.hitasshop.domain.VndFormat
 import com.example.hitasshop.domain.catalog.StockFilter
 import com.example.hitasshop.feature.purchase.SubmitResult
 import com.example.hitasshop.feature.slip.PendingSaleLines
-import com.example.hitasshop.ui.components.FilterChip
+import com.example.hitasshop.ui.components.ActiveFilterStrip
+import com.example.hitasshop.ui.components.CatalogFilterSheet
+import com.example.hitasshop.ui.components.FilterActionButton
 import com.example.hitasshop.ui.components.HitasCard
 import com.example.hitasshop.ui.components.LocalHazeState
 import com.example.hitasshop.ui.components.SearchField
@@ -83,15 +82,17 @@ fun SaleScreen(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
+
     val state by viewModel.state.collectAsState()
     val scope = rememberCoroutineScope()
     var cartOpen by remember { mutableStateOf(false) }
     var lastSavedNumber by remember { mutableStateOf<String?>(null) }
     var menuOpen by remember { mutableStateOf(false) }
+    var filterOpen by remember { mutableStateOf(false) }
 
-    val selectedCustomer = state.customers.find { it.id == state.selectedCustomerId }
     val hazeState = LocalHazeState.current
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val activeFilters = listOfNotNull(state.category)
 
     Box(
         modifier = Modifier
@@ -104,14 +105,21 @@ fun SaleScreen(
                 .statusBarsPadding()
                 .then(if (hazeState != null) Modifier.hazeSource(hazeState) else Modifier)
                 .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("Bán hàng", style = MaterialTheme.typography.headlineMedium)
+                Text(
+                    text = "Bán hàng",
+                    style = MaterialTheme.typography.headlineLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
                 if (onOpenScan != null) {
                     Box {
                         IconButton(onClick = { menuOpen = true }) {
@@ -130,19 +138,6 @@ fun SaleScreen(
                 }
             }
 
-            TierSegmented(selected = state.tier, onSelect = viewModel::setTier)
-
-            CustomerPicker(
-                selectedCustomer = selectedCustomer,
-                customers = state.customers,
-                customerQuery = state.customerQuery,
-                customerMatches = state.customerMatches,
-                canQuickAdd = state.canQuickAdd,
-                onQueryChange = viewModel::setCustomerQuery,
-                onSelect = viewModel::selectCustomer,
-                onQuickAdd = { name -> scope.launch { viewModel.quickAddCustomer(name) } },
-            )
-
             lastSavedNumber?.let { number ->
                 HitasCard {
                     Row(
@@ -156,49 +151,48 @@ fun SaleScreen(
                                 color = HitasColors.Positive,
                                 fontWeight = FontWeight.SemiBold,
                             ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
                         )
                         TextButton(onClick = { onSaved(number) }) {
-                            Text("Xem phiếu", color = HitasColors.Accent)
+                            Text("Xem phiếu", color = HitasColors.Accent, maxLines = 1, softWrap = false)
                         }
                     }
                 }
             }
 
-            SearchField(
-                value = state.query,
-                onValueChange = viewModel::setQuery,
-                placeholder = "Tìm hàng theo tên hoặc mã",
-                modifier = Modifier.testTag("sale_search"),
-            )
-
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                StockFilter.entries.forEach { sf ->
-                    FilterChip(
-                        text = stockFilterLabel(sf),
-                        selected = state.stockFilter == sf,
-                        onClick = { viewModel.setStockFilter(sf) },
-                        isGlass = false,
-                    )
-                }
-                state.categories.forEach { cat ->
-                    val picked = state.category == cat
-                    FilterChip(
-                        text = cat,
-                        selected = picked,
-                        onClick = { viewModel.setCategory(if (picked) null else cat) },
-                        isGlass = false,
+                SearchField(
+                    value = state.query,
+                    onValueChange = viewModel::setQuery,
+                    placeholder = "Tìm hàng còn trong kho",
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("sale_search"),
+                )
+                if (state.categories.isNotEmpty()) {
+                    FilterActionButton(
+                        activeCount = activeFilters.size,
+                        onClick = { filterOpen = true },
                     )
                 }
             }
 
+            if (activeFilters.isNotEmpty()) {
+                ActiveFilterStrip(
+                    labels = activeFilters,
+                    onClearAll = { viewModel.setCategory(null) },
+                )
+            }
+
             LazyColumn(
                 modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(bottom = navBottom + 180.dp),
+                contentPadding = PaddingValues(bottom = navBottom + 184.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (state.catalog.isEmpty()) {
@@ -206,12 +200,13 @@ fun SaleScreen(
                         HitasCard {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text(
-                                    text = if (state.query.isBlank()) {
-                                        "Chưa có hàng. Thêm hàng đầu tiên."
+                                    text = if (state.query.isBlank() && state.category == null) {
+                                        "Chưa có mặt hàng còn tồn để bán. Kiểm tra kho hoặc nhập hàng."
                                     } else {
-                                        "Không thấy \"${state.query}\". Thêm hàng này?"
+                                        "Không thấy hàng phù hợp đang còn trong kho."
                                     },
                                     style = MaterialTheme.typography.bodyMedium,
+                                    color = HitasColors.InkMuted,
                                 )
                                 OutlinedButton(onClick = onAddProduct) {
                                     Text("Thêm hàng", color = HitasColors.Accent)
@@ -242,17 +237,12 @@ fun SaleScreen(
             }
         }
 
-        val customerSummary = buildString {
-            append(selectedCustomer?.name ?: "Khách vãng lai")
-            append(" · ")
-            append(if (state.onCredit && state.debt > 0L) "Nợ ${VndFormat.format(state.debt)}đ" else "Thu đủ")
-        }
         CartBar(
             lineCount = state.lineCount,
             totalText = "${VndFormat.format(state.total)}đ",
             onOpen = { cartOpen = true },
-            subtitle = customerSummary,
-            actionLabel = "Xem giỏ",
+            subtitle = "Khách ${tierLabel(state.tier).lowercase()}",
+            actionLabel = "Thanh toán",
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
@@ -260,9 +250,23 @@ fun SaleScreen(
         )
     }
 
+    if (filterOpen) {
+        CatalogFilterSheet(
+            showStockFilter = false,
+            selectedStock = StockFilter.IN_STOCK,
+            onSelectStock = {},
+            categories = state.categories,
+            selectedCategory = state.category,
+            onSelectCategory = viewModel::setCategory,
+            onClearAll = { viewModel.setCategory(null) },
+            onDismiss = { filterOpen = false },
+        )
+    }
+
     if (cartOpen) {
         CartSheet(
             state = state,
+            onTierChange = viewModel::setTier,
             onPrice = viewModel::overridePrice,
             onStep = viewModel::step,
             onPaid = viewModel::setPaid,
@@ -279,11 +283,4 @@ fun SaleScreen(
             onClose = { cartOpen = false },
         )
     }
-}
-
-private fun stockFilterLabel(sf: StockFilter): String = when (sf) {
-    StockFilter.ALL -> "Tất cả"
-    StockFilter.IN_STOCK -> "Còn hàng"
-    StockFilter.OUT_OF_STOCK -> "Hết hàng"
-    StockFilter.NEGATIVE -> "Tồn âm"
 }

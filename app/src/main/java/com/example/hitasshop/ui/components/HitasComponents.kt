@@ -111,9 +111,9 @@ fun HitasCard(
         Surface(
             modifier = cardModifier,
             shape = shape,
-            color = HitasColors.AccentTint,
-            border = BorderStroke(0.5.dp, HitasColors.Accent),
-            shadowElevation = 3.dp,
+            color = HitasColors.DangerTint,
+            border = BorderStroke(0.5.dp, HitasColors.Danger),
+            shadowElevation = 2.dp,
         ) {
             Column(modifier = Modifier.padding(contentPadding), content = content)
         }
@@ -289,7 +289,7 @@ fun HitasAlertBanner(
             Icon(
                 imageVector = Icons.Default.Warning,
                 contentDescription = "Cảnh báo",
-                tint = HitasColors.Accent,
+                tint = HitasColors.Danger,
                 modifier = Modifier.size(20.dp),
             )
             Text(
@@ -342,16 +342,16 @@ fun HitasPrimaryButton(
     enabled: Boolean = true,
 ) {
     val shape = RoundedCornerShape(GlassTokens.BottomActionCorner)
-    GlassSurface(
-        shape = shape,
-        tint = GlassTint.Red,
+    Surface(
+        onClick = onClick,
         enabled = enabled,
+        shape = shape,
+        color = if (enabled) HitasColors.Accent else HitasColors.SurfaceSubtle,
+        shadowElevation = if (enabled) 4.dp else 0.dp,
         modifier = modifier
             .fillMaxWidth()
             .height(GlassTokens.BottomActionHeight)
-            .minimumInteractiveComponentSize()
-            .clip(shape)
-            .clickable(enabled = enabled, onClick = onClick),
+            .minimumInteractiveComponentSize(),
     ) {
         Box(
             modifier = Modifier
@@ -364,8 +364,10 @@ fun HitasPrimaryButton(
                 style = MaterialTheme.typography.labelLarge.copy(
                     fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (enabled) Color.White else HitasColors.InkMuted,
+                    color = if (enabled) HitasColors.OnAccent else HitasColors.InkMuted,
                 ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }

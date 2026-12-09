@@ -158,6 +158,8 @@ class PurchaseViewModelTest {
         assertEquals("roll", l.unitId)
         assertEquals(2000L, l.qtyBase)
         assertEquals(200_000L, l.unitCost)
+        assertEquals(400_000L, l.lineTotal)
+        assertEquals(400_000L, v.state.value.total)
     }
 
     @Test
@@ -171,6 +173,8 @@ class PurchaseViewModelTest {
 
         assertTrue(v.submit() is SubmitResult.Failed)
         v.setCost(0, "180000")
+        assertEquals(180_000L, v.state.value.lines.single().lineTotal)
+        assertEquals(180_000L, v.state.value.total)
         assertTrue(v.submit() is SubmitResult.Saved)
     }
 

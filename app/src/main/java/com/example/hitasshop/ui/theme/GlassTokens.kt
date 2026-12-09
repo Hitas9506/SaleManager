@@ -16,8 +16,8 @@ object GlassTokens {
     val InnerHighlightWidth = 1.dp
 
     val NeutralGlassBackground = Color(0xFFFFFFFF).copy(alpha = 0.96f)
-    val RedGlassBackground = Color(0xFFC0232D).copy(alpha = 0.84f)
-    val BlackGlassBackground = Color(0xFF141414).copy(alpha = 0.84f)
+    val RedGlassBackground = Color(0xFF0891B2).copy(alpha = 0.92f)
+    val BlackGlassBackground = Color(0xFF0F172A).copy(alpha = 0.88f)
 
     val FallbackNeutralBackground = HitasColors.GlassFallbackSurface
     val FallbackRedBackground = HitasColors.Accent

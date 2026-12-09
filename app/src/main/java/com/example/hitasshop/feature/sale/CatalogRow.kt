@@ -35,6 +35,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.hitasshop.ui.components.FilterChip
 import com.example.hitasshop.ui.components.HitasCard
@@ -64,35 +65,41 @@ fun CatalogRow(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+            Column(modifier = Modifier.weight(1f).padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(
                     text = item.product.name,
                     style = MaterialTheme.typography.titleMedium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(Modifier.height(2.dp))
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     StatusDot(
-                        color = if (item.outOfStock) HitasColors.Accent else HitasColors.Positive,
+                        color = if (item.outOfStock) HitasColors.Danger else HitasColors.Positive,
                         size = 6.dp,
                     )
                     Text(
                         text = if (item.outOfStock) "Hết hàng" else "Còn ${item.stockText}",
                         style = MaterialTheme.typography.bodySmall.copy(
-                            color = if (item.outOfStock) HitasColors.Accent else HitasColors.InkMuted,
+                            color = if (item.outOfStock) HitasColors.Danger else HitasColors.InkMuted,
                             fontWeight = if (item.outOfStock) FontWeight.SemiBold else FontWeight.Normal,
                         ),
-                    )
-                    Text(
-                        text = "· ${item.priceText}",
-                        style = TabularNumberStyle.copy(
-                            color = HitasColors.Accent,
-                            fontWeight = FontWeight.SemiBold,
-                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
+                Text(
+                    text = item.priceText,
+                    style = TabularNumberStyle.copy(
+                        color = HitasColors.Accent,
+                        fontWeight = FontWeight.SemiBold,
+                    ),
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
 
             if (item.cartCount == null) {
