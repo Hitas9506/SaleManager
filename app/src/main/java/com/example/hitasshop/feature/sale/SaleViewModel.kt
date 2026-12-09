@@ -246,6 +246,35 @@ class SaleViewModel @Inject constructor(
         recompute()
     }
 
+    fun loadLines(draftLines: List<SaleDraftLine>, customerName: String = "") {
+        draftLines.forEach { line ->
+            val idx = entries.indexOfFirst { it.productId == line.productId && it.unitId == line.unitId }
+            if (idx >= 0) {
+                val existing = entries[idx]
+                entries[idx] = existing.copy(
+                    qtyBase = existing.qtyBase + line.qtyBase,
+                    overrideUnitPrice = line.overrideUnitPrice ?: existing.overrideUnitPrice,
+                )
+            } else {
+                entries += DraftEntry(
+                    productId = line.productId,
+                    unitId = line.unitId,
+                    qtyBase = line.qtyBase,
+                    overrideUnitPrice = line.overrideUnitPrice,
+                )
+            }
+        }
+        val foldedCust = TextFold.fold(customerName)
+        if (foldedCust.isNotEmpty() && _state.value.selectedCustomerId == null) {
+            val match = customerMap.values.firstOrNull { TextFold.fold(it.name) == foldedCust }
+            if (match != null) {
+                _state.update { it.copy(selectedCustomerId = match.id, tier = match.defaultTier) }
+            }
+        }
+        _state.update { it.copy(error = null) }
+        recompute()
+    }
+
     fun addLine(productId: String, unitId: String, qtyText: String) {
         val product = productMap[productId] ?: return setError("Không tìm thấy hàng")
         val unit = product.units.find { it.id == unitId } ?: return setError("Không tìm thấy đơn vị")

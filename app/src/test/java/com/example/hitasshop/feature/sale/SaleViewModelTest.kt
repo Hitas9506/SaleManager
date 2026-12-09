@@ -300,4 +300,20 @@ class SaleViewModelTest {
         assertFalse(v.state.value.onCredit)
         assertEquals(v.state.value.total, v.state.value.paid)
     }
+
+    @Test
+    fun `loadLines merges the same product and unit and keeps over-stock visible`() = runTest {
+        val v = vm(seeded())
+        v.loadLines(
+            listOf(
+                com.example.hitasshop.domain.SaleDraftLine("p1", "roll", 1000),
+                com.example.hitasshop.domain.SaleDraftLine("p1", "roll", 2000),
+            ),
+        )
+        assertEquals(1, v.state.value.lines.size)
+        assertEquals(3000L, v.state.value.lines[0].qtyBase)
+        assertEquals(230_000L, v.state.value.lines[0].unitPrice)
+        assertFalse(v.state.value.lines[0].isOverridden)
+        assertTrue((v.state.value.preview as SaleOutcome.Rejected).error is SaleError.InsufficientStock)
+    }
 }
