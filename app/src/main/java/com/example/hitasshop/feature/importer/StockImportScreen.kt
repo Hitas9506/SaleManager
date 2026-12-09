@@ -104,9 +104,13 @@ fun StockImportScreen(
             if (state.applied) {
                 Text("Đã nạp tồn kho xong", color = HitasColors.Positive, fontWeight = FontWeight.SemiBold)
             }
+            if (state.blockers.isNotEmpty()) {
+                HitasAlertBanner(text = "Không thể nạp tồn: ${state.blockers.size} lỗi kiểm tra dữ liệu")
+            }
+            state.error?.let { HitasAlertBanner(text = it) }
             HitasPrimaryButton(
                 text = "Áp dụng",
-                enabled = state.plan.newProducts.isNotEmpty() || state.plan.adjustments.isNotEmpty(),
+                enabled = (state.plan.newProducts.isNotEmpty() || state.plan.adjustments.isNotEmpty()) && !state.applying,
                 onClick = { scope.launch { viewModel.apply() } },
             )
         }

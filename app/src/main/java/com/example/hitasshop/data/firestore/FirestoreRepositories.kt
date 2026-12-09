@@ -18,9 +18,6 @@ import com.example.hitasshop.domain.model.SaleInvoice
 import com.example.hitasshop.domain.model.Supplier
 import com.example.hitasshop.domain.repo.COMMIT_ACK_TIMEOUT_MS
 import com.example.hitasshop.domain.repo.CommitResult
-import com.example.hitasshop.domain.repo.CostUpdate
-import com.example.hitasshop.domain.repo.StockAdjustmentWrite
-import com.example.hitasshop.domain.repo.SupplierCodeLink
 import com.example.hitasshop.domain.repo.CustomerRepository
 import com.example.hitasshop.domain.repo.PaymentRepository
 import com.example.hitasshop.domain.repo.ProductRepository
@@ -105,19 +102,6 @@ class FirestoreProductRepository @Inject constructor(
         return totalAdded
     }
 
-    override suspend fun updateCosts(updates: List<CostUpdate>) {
-        if (updates.isEmpty()) return
-        val batch = db.batch()
-        for (u in updates) {
-            batch.update(col.document(u.productId), "currentCost", u.cost.toMap())
-        }
-        batch.awaitCommit()
-    }
-
-    override suspend fun linkSupplierCode(productId: String, supplierId: String, code: String) {
-        col.document(productId).update("supplierCodes.$supplierId", code).await()
-    }
-
     override suspend fun adjustStock(productId: String, deltaBase: Long, deltaValue: Long, note: String) {
         val batch = db.batch()
         batch.update(
@@ -140,51 +124,6 @@ class FirestoreProductRepository @Inject constructor(
                 createdAt = Instant.now(),
             ),
         )
-        batch.awaitCommit()
-    }
-
-    override suspend fun applyPriceImport(updates: List<CostUpdate>, links: List<SupplierCodeLink>) {
-        if (updates.isEmpty() && links.isEmpty()) return
-        val batch = db.batch()
-        updates.forEach { u ->
-            batch.update(col.document(u.productId), "currentCost", u.cost.toMap())
-        }
-        links.forEach { l ->
-            batch.update(col.document(l.productId), "supplierCodes.${l.supplierId}", l.code)
-        }
-        batch.awaitCommit()
-    }
-
-    override suspend fun applyStockImport(newProducts: List<Product>, adjustments: List<StockAdjustmentWrite>) {
-        if (newProducts.isEmpty() && adjustments.isEmpty()) return
-        val batch = db.batch()
-        val now = Instant.now()
-        newProducts.forEach { product ->
-            val ref = col.docOrNew(product.id)
-            batch.set(ref, product.copy(id = ref.id).toMap())
-        }
-        adjustments.forEach { adj ->
-            batch.update(
-                col.document(adj.productId),
-                mapOf(
-                    "stockBase" to FieldValue.increment(adj.deltaBase),
-                    "stockValue" to FieldValue.increment(adj.deltaValue),
-                ),
-            )
-            val movRef = db.collection(paths.movements).document()
-            batch.set(
-                movRef,
-                Mappers.movementMap(
-                    productId = adj.productId,
-                    type = "ADJUSTMENT",
-                    deltaBase = adj.deltaBase,
-                    deltaValue = adj.deltaValue,
-                    refId = movRef.id,
-                    note = adj.note,
-                    createdAt = now,
-                ),
-            )
-        }
         batch.awaitCommit()
     }
 }

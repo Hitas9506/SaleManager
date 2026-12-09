@@ -5,6 +5,11 @@ import com.example.hitasshop.domain.LedgerResult
 import com.example.hitasshop.domain.PurchaseOutcome
 import com.example.hitasshop.domain.SaleOutcome
 import com.example.hitasshop.domain.StockEffect
+import com.example.hitasshop.domain.import.ImportCommitResult
+import com.example.hitasshop.domain.import.MatchKey
+import com.example.hitasshop.domain.import.PriceChange
+import com.example.hitasshop.domain.import.StockPlan
+import com.example.hitasshop.domain.model.ColumnMapping
 import com.example.hitasshop.domain.model.Customer
 import com.example.hitasshop.domain.model.PartyType
 import com.example.hitasshop.domain.model.Payment
@@ -13,15 +18,13 @@ import com.example.hitasshop.domain.model.PurchaseInvoice
 import com.example.hitasshop.domain.model.SaleInvoice
 import com.example.hitasshop.domain.model.Supplier
 import com.example.hitasshop.domain.repo.CommitResult
-import com.example.hitasshop.domain.repo.CostUpdate
-import com.example.hitasshop.domain.repo.StockAdjustmentWrite
-import com.example.hitasshop.domain.repo.StockMovement
-import com.example.hitasshop.domain.repo.SupplierCodeLink
 import com.example.hitasshop.domain.repo.CustomerRepository
+import com.example.hitasshop.domain.repo.ImportRepository
 import com.example.hitasshop.domain.repo.PaymentRepository
 import com.example.hitasshop.domain.repo.ProductRepository
 import com.example.hitasshop.domain.repo.PurchaseRepository
 import com.example.hitasshop.domain.repo.SaleRepository
+import com.example.hitasshop.domain.repo.StockMovement
 import com.example.hitasshop.domain.repo.SupplierRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,6 +35,7 @@ import java.util.UUID
 
 class InMemoryStore :
     ProductRepository,
+    ImportRepository,
     CustomerRepository,
     SupplierRepository,
     SaleRepository,
@@ -93,23 +97,6 @@ class InMemoryStore :
         return added
     }
 
-    override suspend fun updateCosts(updates: List<CostUpdate>) {
-        products.update { map ->
-            val next = map.toMutableMap()
-            for (u in updates) {
-                next[u.productId]?.let { next[u.productId] = it.copy(currentCost = u.cost) }
-            }
-            next
-        }
-    }
-
-    override suspend fun linkSupplierCode(productId: String, supplierId: String, code: String) {
-        products.update { map ->
-            val p = map[productId] ?: return@update map
-            map + (productId to p.copy(supplierCodes = p.supplierCodes + (supplierId to code)))
-        }
-    }
-
     override suspend fun adjustStock(productId: String, deltaBase: Long, deltaValue: Long, note: String) {
         products.update { map ->
             val p = map[productId] ?: return@update map
@@ -120,35 +107,74 @@ class InMemoryStore :
         }
     }
 
-    override suspend fun applyPriceImport(updates: List<CostUpdate>, links: List<SupplierCodeLink>) {
-        if (updates.isEmpty() && links.isEmpty()) return
-        val snapshot = products.value.toMutableMap()
-        updates.forEach { u ->
-            val current = snapshot[u.productId] ?: error("Missing product: ${u.productId}")
-            snapshot[u.productId] = current.copy(currentCost = u.cost)
+    override suspend fun applyPriceImport(
+        supplierId: String,
+        mapping: ColumnMapping,
+        approved: List<PriceChange>,
+    ): ImportCommitResult {
+        if (approved.isEmpty()) return ImportCommitResult.Applied(0)
+        val prodSnapshot = products.value.toMutableMap()
+        val sup = suppliers.value[supplierId]
+            ?: return ImportCommitResult.Failed(IllegalStateException("Missing supplier: $supplierId"))
+        for (c in approved) {
+            val current = prodSnapshot[c.product.id]
+                ?: return ImportCommitResult.Failed(IllegalStateException("Missing product: ${c.product.id}"))
+            val nextCodes = if (c.matchedBy == MatchKey.NAME) {
+                current.supplierCodes + (supplierId to c.row.code)
+            } else {
+                current.supplierCodes
+            }
+            prodSnapshot[c.product.id] = current.copy(currentCost = c.newCost, supplierCodes = nextCodes)
         }
-        links.forEach { l ->
-            val current = snapshot[l.productId] ?: error("Missing product: ${l.productId}")
-            snapshot[l.productId] = current.copy(supplierCodes = current.supplierCodes + (l.supplierId to l.code))
-        }
-        products.value = snapshot
+        products.value = prodSnapshot
+        suppliers.update { it + (supplierId to sup.copy(importMapping = mapping)) }
+        return ImportCommitResult.Applied(approved.size)
     }
 
-    override suspend fun applyStockImport(newProducts: List<Product>, adjustments: List<StockAdjustmentWrite>) {
-        if (newProducts.isEmpty() && adjustments.isEmpty()) return
-        val snapshot = products.value.toMutableMap()
-        newProducts.forEach { product ->
-            val id = product.id.ifBlank { UUID.randomUUID().toString() }
-            snapshot[id] = product.copy(id = id)
+    override suspend fun applyStockImport(importId: String, plan: StockPlan): ImportCommitResult {
+        val total = plan.newProducts.size + plan.adjustments.size
+        if (total == 0) return ImportCommitResult.Applied(0)
+        if (_movements.value.any { it.type == "ADJUSTMENT" && it.refId == importId }) {
+            return ImportCommitResult.Applied(0)
         }
-        adjustments.forEach { adj ->
-            val current = snapshot[adj.productId] ?: error("Missing product: ${adj.productId}")
-            snapshot[adj.productId] = current.copy(
+        val prodSnapshot = products.value.toMutableMap()
+        val newMovements = mutableListOf<StockMovement>()
+        val now = Instant.now()
+        plan.newProducts.forEach { entry ->
+            val id = entry.product.id.ifBlank { "imp-$importId-new-${entry.row.rowNumber}" }
+            prodSnapshot[id] = entry.product.copy(id = id)
+            newMovements += StockMovement(
+                id = "imp-$importId-${entry.row.rowNumber}",
+                productId = id,
+                type = "ADJUSTMENT",
+                deltaBase = entry.product.stockBase,
+                deltaValue = entry.product.stockValue,
+                refId = importId,
+                note = "Nạp tồn ban đầu",
+                createdAt = now,
+            )
+        }
+        for (adj in plan.adjustments) {
+            val current = prodSnapshot[adj.productId]
+                ?: return ImportCommitResult.Failed(IllegalStateException("Missing product: ${adj.productId}"))
+            prodSnapshot[adj.productId] = current.copy(
                 stockBase = current.stockBase + adj.deltaBase,
                 stockValue = current.stockValue + adj.deltaValue,
             )
+            newMovements += StockMovement(
+                id = "imp-$importId-${adj.row.rowNumber}",
+                productId = adj.productId,
+                type = "ADJUSTMENT",
+                deltaBase = adj.deltaBase,
+                deltaValue = adj.deltaValue,
+                refId = importId,
+                note = "Nạp tồn ban đầu",
+                createdAt = now,
+            )
         }
-        products.value = snapshot
+        products.value = prodSnapshot
+        _movements.update { it + newMovements }
+        return ImportCommitResult.Applied(total)
     }
 
     override suspend fun getCustomer(id: String): Customer? = customers.value[id]

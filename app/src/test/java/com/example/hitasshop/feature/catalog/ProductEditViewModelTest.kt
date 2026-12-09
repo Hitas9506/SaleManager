@@ -3,10 +3,7 @@ package com.example.hitasshop.feature.catalog
 import com.example.hitasshop.data.memory.InMemoryStore
 import com.example.hitasshop.domain.Fixtures
 import com.example.hitasshop.domain.model.Product
-import com.example.hitasshop.domain.repo.CostUpdate
 import com.example.hitasshop.domain.repo.ProductRepository
-import com.example.hitasshop.domain.repo.StockAdjustmentWrite
-import com.example.hitasshop.domain.repo.SupplierCodeLink
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -86,15 +83,8 @@ class ProductEditViewModelTest {
                 backing.updateDetails(product)
             }
             override suspend fun createMissing(products: List<Product>): Int = backing.createMissing(products)
-            override suspend fun updateCosts(updates: List<CostUpdate>) = backing.updateCosts(updates)
-            override suspend fun linkSupplierCode(productId: String, supplierId: String, code: String) =
-                backing.linkSupplierCode(productId, supplierId, code)
             override suspend fun adjustStock(productId: String, deltaBase: Long, deltaValue: Long, note: String) =
                 backing.adjustStock(productId, deltaBase, deltaValue, note)
-            override suspend fun applyPriceImport(updates: List<CostUpdate>, links: List<SupplierCodeLink>) =
-                backing.applyPriceImport(updates, links)
-            override suspend fun applyStockImport(newProducts: List<Product>, adjustments: List<StockAdjustmentWrite>) =
-                backing.applyStockImport(newProducts, adjustments)
         }
 
         val editVm = ProductEditViewModel(spy, "p1")

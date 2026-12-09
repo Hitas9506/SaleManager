@@ -3,23 +3,27 @@ package com.example.hitasshop.feature.importer
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.hitasshop.data.excel.XlsxReader
+import com.example.hitasshop.domain.import.ImportBlocker
+import com.example.hitasshop.domain.import.ImportCommitResult
 import com.example.hitasshop.domain.import.ImportPlan
 import com.example.hitasshop.domain.import.ImportRow
+import com.example.hitasshop.domain.import.ImportValidator
 import com.example.hitasshop.domain.import.MatchKey
+import com.example.hitasshop.domain.import.ParseResult
 import com.example.hitasshop.domain.import.PriceImportPlanner
 import com.example.hitasshop.domain.import.PriceListParser
 import com.example.hitasshop.domain.import.SkippedRow
 import com.example.hitasshop.domain.model.ColumnMapping
 import com.example.hitasshop.domain.model.Product
 import com.example.hitasshop.domain.model.Supplier
-import com.example.hitasshop.domain.repo.CostUpdate
-import com.example.hitasshop.domain.repo.SupplierCodeLink
+import com.example.hitasshop.domain.repo.ImportRepository
 import com.example.hitasshop.domain.repo.ProductRepository
 import com.example.hitasshop.domain.repo.SupplierRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.InputStream
@@ -35,12 +39,16 @@ data class PriceImportState(
     val plan: ImportPlan = ImportPlan(emptyList(), emptyList()),
     val approvedIds: Set<String> = emptySet(),
     val appliedCount: Int? = null,
+    val blockers: List<ImportBlocker> = emptyList(),
+    val error: String? = null,
+    val applying: Boolean = false,
 )
 
 @HiltViewModel
 class PriceImportViewModel @Inject constructor(
     private val products: ProductRepository,
     private val suppliers: SupplierRepository,
+    private val imports: ImportRepository,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(PriceImportState())
@@ -48,6 +56,8 @@ class PriceImportViewModel @Inject constructor(
 
     private var productList: List<Product> = emptyList()
     private var supplierList: List<Supplier> = emptyList()
+    private var lastParsed: ParseResult = ParseResult(emptyList(), emptyList())
+    private var widestRow: Int = 0
 
     init {
         viewModelScope.launch {
@@ -66,16 +76,24 @@ class PriceImportViewModel @Inject constructor(
 
     fun load(supplierId: String, input: InputStream) {
         val raw = XlsxReader.read(input)
+        widestRow = raw.maxOfOrNull { it.size } ?: 0
         val sup = supplierList.find { it.id == supplierId }
         val mapping = sup?.importMapping ?: _state.value.mapping
         _state.update {
-            it.copy(selectedSupplierId = supplierId, rawRows = raw, mapping = mapping, appliedCount = null)
+            it.copy(
+                selectedSupplierId = supplierId,
+                rawRows = raw,
+                mapping = mapping,
+                appliedCount = null,
+                blockers = emptyList(),
+                error = null,
+            )
         }
         replan()
     }
 
     fun setMapping(m: ColumnMapping) {
-        _state.update { it.copy(mapping = m) }
+        _state.update { it.copy(mapping = m, blockers = emptyList(), error = null) }
         replan()
     }
 
@@ -88,6 +106,8 @@ class PriceImportViewModel @Inject constructor(
             s.copy(
                 plan = ImportPlan(nextChanges, nextUnmatched),
                 approvedIds = s.approvedIds + productId,
+                blockers = emptyList(),
+                error = null,
             )
         }
     }
@@ -95,29 +115,48 @@ class PriceImportViewModel @Inject constructor(
     fun toggle(productId: String, apply: Boolean) {
         _state.update { s ->
             val next = if (apply) s.approvedIds + productId else s.approvedIds - productId
-            s.copy(approvedIds = next)
+            s.copy(approvedIds = next, blockers = emptyList(), error = null)
         }
     }
 
-    suspend fun apply(): Int {
+    suspend fun apply(): ImportCommitResult {
         val s = _state.value
-        val sid = s.selectedSupplierId ?: return 0
-        val sup = supplierList.find { it.id == sid } ?: return 0
+        if (s.applying) return ImportCommitResult.Failed(IllegalStateException("Đang áp dụng bảng giá"))
+        val sid = s.selectedSupplierId
+            ?: return ImportCommitResult.Failed(IllegalStateException("Chưa chọn nhà cung cấp"))
         val approved = s.plan.changes.filter { it.product.id in s.approvedIds }
-        if (approved.isEmpty()) return 0
-        products.applyPriceImport(
-            updates = approved.map { CostUpdate(it.product.id, it.newCost) },
-            links = approved.filter { it.matchedBy == MatchKey.NAME }.map { SupplierCodeLink(it.product.id, sid, it.row.code) },
-        )
-        suppliers.upsert(sup.copy(importMapping = s.mapping))
-        _state.update { it.copy(appliedCount = approved.size) }
-        return approved.size
+        val currentMap = products.observeAll().first().associateBy { it.id }
+        val blockers = ImportValidator.priceBlockers(lastParsed, approved, s.mapping, widestRow, currentMap)
+        if (blockers.isNotEmpty()) {
+            _state.update { it.copy(blockers = blockers, error = null) }
+            return ImportCommitResult.Blocked(blockers)
+        }
+        _state.update { it.copy(applying = true, blockers = emptyList(), error = null) }
+        return try {
+            val result = imports.applyPriceImport(sid, s.mapping, approved)
+            when (result) {
+                is ImportCommitResult.Applied -> _state.update {
+                    it.copy(appliedCount = result.count, applying = false)
+                }
+                is ImportCommitResult.Blocked -> _state.update {
+                    it.copy(blockers = result.blockers, applying = false)
+                }
+                is ImportCommitResult.Failed -> _state.update {
+                    it.copy(error = result.cause.message ?: "Lỗi áp dụng bảng giá", applying = false)
+                }
+            }
+            result
+        } catch (t: Throwable) {
+            _state.update { it.copy(applying = false, error = t.message ?: "Lỗi áp dụng bảng giá") }
+            ImportCommitResult.Failed(t)
+        }
     }
 
     private fun replan() {
         val s = _state.value
         val sup = supplierList.find { it.id == s.selectedSupplierId } ?: return
         val parsed = PriceListParser.parse(s.rawRows, s.mapping)
+        lastParsed = parsed
         val plan = PriceImportPlanner.plan(parsed.rows, sup, productList)
         _state.update {
             it.copy(

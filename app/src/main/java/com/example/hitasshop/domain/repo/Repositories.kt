@@ -3,7 +3,10 @@ package com.example.hitasshop.domain.repo
 import com.example.hitasshop.domain.LedgerResult
 import com.example.hitasshop.domain.PurchaseOutcome
 import com.example.hitasshop.domain.SaleOutcome
-import com.example.hitasshop.domain.model.Cost
+import com.example.hitasshop.domain.import.ImportCommitResult
+import com.example.hitasshop.domain.import.PriceChange
+import com.example.hitasshop.domain.import.StockPlan
+import com.example.hitasshop.domain.model.ColumnMapping
 import com.example.hitasshop.domain.model.Customer
 import com.example.hitasshop.domain.model.PartyType
 import com.example.hitasshop.domain.model.Payment
@@ -34,23 +37,18 @@ data class StockMovement(
     val createdAt: Instant,
 )
 
-data class CostUpdate(val productId: String, val cost: Cost)
-
-data class SupplierCodeLink(val productId: String, val supplierId: String, val code: String)
-
-data class StockAdjustmentWrite(val productId: String, val deltaBase: Long, val deltaValue: Long, val note: String)
-
 interface ProductRepository {
     fun observeAll(): Flow<List<Product>>
     suspend fun get(id: String): Product?
     suspend fun upsert(product: Product): String
     suspend fun updateDetails(product: Product)
     suspend fun createMissing(products: List<Product>): Int
-    suspend fun updateCosts(updates: List<CostUpdate>)
-    suspend fun linkSupplierCode(productId: String, supplierId: String, code: String)
     suspend fun adjustStock(productId: String, deltaBase: Long, deltaValue: Long, note: String)
-    suspend fun applyPriceImport(updates: List<CostUpdate>, links: List<SupplierCodeLink>)
-    suspend fun applyStockImport(newProducts: List<Product>, adjustments: List<StockAdjustmentWrite>)
+}
+
+interface ImportRepository {
+    suspend fun applyPriceImport(supplierId: String, mapping: ColumnMapping, approved: List<PriceChange>): ImportCommitResult
+    suspend fun applyStockImport(importId: String, plan: StockPlan): ImportCommitResult
 }
 
 interface CustomerRepository {

@@ -201,9 +201,13 @@ fun PriceImportScreen(
             state.appliedCount?.let {
                 Text("Đã cập nhật $it mặt hàng", color = HitasColors.Positive, fontWeight = FontWeight.SemiBold)
             }
+            if (state.blockers.isNotEmpty()) {
+                HitasAlertBanner(text = "Không thể áp dụng: ${state.blockers.size} lỗi kiểm tra dữ liệu")
+            }
+            state.error?.let { HitasAlertBanner(text = it) }
             HitasPrimaryButton(
                 text = "Áp dụng (${state.approvedIds.size})",
-                enabled = state.approvedIds.isNotEmpty(),
+                enabled = state.approvedIds.isNotEmpty() && !state.applying,
                 onClick = { scope.launch { viewModel.apply() } },
                 modifier = Modifier.padding(bottom = 12.dp),
             )

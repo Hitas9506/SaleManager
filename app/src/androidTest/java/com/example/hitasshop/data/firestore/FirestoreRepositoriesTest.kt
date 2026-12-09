@@ -8,12 +8,21 @@ import com.example.hitasshop.domain.SaleBuilder
 import com.example.hitasshop.domain.SaleDraft
 import com.example.hitasshop.domain.SaleDraftLine
 import com.example.hitasshop.domain.SaleOutcome
+import com.example.hitasshop.domain.import.ImportCommitResult
+import com.example.hitasshop.domain.import.ImportRow
+import com.example.hitasshop.domain.import.MatchKey
+import com.example.hitasshop.domain.import.PriceChange
+import com.example.hitasshop.domain.import.StockAdjustment
+import com.example.hitasshop.domain.import.StockPlan
+import com.example.hitasshop.domain.import.StockRow
+import com.example.hitasshop.domain.model.ColumnMapping
 import com.example.hitasshop.domain.model.Cost
 import com.example.hitasshop.domain.model.Customer
 import com.example.hitasshop.domain.model.PriceKind
 import com.example.hitasshop.domain.model.PriceRule
 import com.example.hitasshop.domain.model.PriceTier
 import com.example.hitasshop.domain.model.Product
+import com.example.hitasshop.domain.model.Supplier
 import com.example.hitasshop.domain.model.UnitDef
 import com.example.hitasshop.domain.repo.CommitResult
 import com.google.firebase.FirebaseApp
@@ -158,5 +167,42 @@ class FirestoreRepositoriesTest {
         }
         val invoices = sales.observeSalesBetween(r.from, r.toExclusive).first()
         assertEquals(1200, invoices.size)
+    }
+
+    @Test
+    fun oneMissingProductFailsWholePriceImportBatch() = runBlocking {
+        val imports = FirestoreImportRepository(dbA, paths)
+        val suppliers = FirestoreSupplierRepository(dbA, paths)
+        val wire = wire()
+        products.upsert(wire)
+        suppliers.upsert(Supplier("s1", "Cadivi"))
+        val mapping = ColumnMapping(1, 0, 1, 2, null)
+        fun changeFor(id: String) = PriceChange(
+            product = wire.copy(id = id),
+            row = ImportRow(2, "D25", "x", 220_000L, ""),
+            newCost = Cost("roll", 220_000L),
+            oldCost = wire.currentCost,
+            previews = emptyList(),
+            matchedBy = MatchKey.SUPPLIER_CODE,
+        )
+        val r = imports.applyPriceImport("s1", mapping, listOf(changeFor("p1"), changeFor("ghost")))
+        org.junit.Assert.assertTrue(r is ImportCommitResult.Failed)
+        assertEquals(Cost("roll", 200_000L), products.get("p1")!!.currentCost)
+    }
+
+    @Test
+    fun stockImportAppliedTwiceWithOneIdChangesStockOnce() = runBlocking {
+        val imports = FirestoreImportRepository(dbA, paths)
+        products.upsert(wire().copy(stockBase = 0L, stockValue = 0L))
+        val plan = StockPlan(
+            adjustments = listOf(StockAdjustment("p1", 1000L, 200_000L, StockRow(2, "Dây điện 2.5", "cuộn", 1000L, 200_000L))),
+            newProducts = emptyList(),
+            skipped = emptyList(),
+        )
+        val first = imports.applyStockImport("imp-1", plan)
+        val second = imports.applyStockImport("imp-1", plan)
+        assertEquals(ImportCommitResult.Applied(1), first)
+        assertEquals(ImportCommitResult.Applied(0), second)
+        assertEquals(1000L, products.get("p1")!!.stockBase)
     }
 }
