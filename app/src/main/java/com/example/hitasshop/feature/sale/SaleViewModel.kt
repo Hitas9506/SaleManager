@@ -4,12 +4,15 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.hitasshop.domain.InvoiceNumber
 import com.example.hitasshop.domain.LineMath
+import com.example.hitasshop.domain.PartyMatcher
 import com.example.hitasshop.domain.PriceResolver
 import com.example.hitasshop.domain.Quantities
+import com.example.hitasshop.domain.QuickAddResult
 import com.example.hitasshop.domain.SaleBuilder
 import com.example.hitasshop.domain.SaleDraft
 import com.example.hitasshop.domain.SaleDraftLine
 import com.example.hitasshop.domain.SaleOutcome
+import com.example.hitasshop.domain.TextFold
 import com.example.hitasshop.domain.VndFormat
 import com.example.hitasshop.domain.catalog.CatalogFilter
 import com.example.hitasshop.domain.catalog.DefaultUnit
@@ -70,6 +73,11 @@ data class SaleUiState(
     val categories: List<String> = emptyList(),
     val lineCount: Int = 0,
     val selectedCustomerId: String? = null,
+    val customerQuery: String = "",
+    val customerMatches: List<Customer> = emptyList(),
+    val canQuickAdd: Boolean = false,
+    val onCredit: Boolean = false,
+    val canCredit: Boolean = false,
     val tier: PriceTier = PriceTier.RETAIL,
     val lines: List<SaleUiLine> = emptyList(),
     val total: Long = 0L,
@@ -118,13 +126,76 @@ class SaleViewModel @Inject constructor(
             customers.observeCustomers().collect { list ->
                 customerMap = list.associateBy { it.id }
                 _state.update { it.copy(customers = list.sortedBy { c -> c.name.lowercase() }) }
+                recompute()
             }
         }
     }
 
     fun selectCustomer(id: String?) {
-        val tier = if (id == null) PriceTier.WALK_IN else customerMap[id]?.defaultTier ?: _state.value.tier
-        _state.update { it.copy(selectedCustomerId = id, tier = tier, error = null) }
+        val current = _state.value
+        val tier = if (id == null) PriceTier.WALK_IN else customerMap[id]?.defaultTier ?: current.tier
+        val nextOnCredit = if (id == null) false else current.onCredit
+        if (id == null) paidManuallyEdited = false
+        _state.update {
+            it.copy(
+                selectedCustomerId = id,
+                tier = tier,
+                onCredit = nextOnCredit,
+                error = null,
+            )
+        }
+        recompute()
+    }
+
+    fun setCustomerQuery(q: String) {
+        _state.update { it.copy(customerQuery = q) }
+        recompute()
+    }
+
+    suspend fun quickAddCustomer(name: String): QuickAddResult<Customer> {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return QuickAddResult.BlankName
+        val folded = TextFold.fold(trimmed)
+        val existing = customerMap.values.firstOrNull { TextFold.fold(it.name) == folded }
+        if (existing != null) {
+            _state.update {
+                it.copy(
+                    selectedCustomerId = existing.id,
+                    tier = existing.defaultTier,
+                    customerQuery = "",
+                    error = null,
+                )
+            }
+            recompute()
+            return QuickAddResult.Existing(existing)
+        }
+        val tier = _state.value.tier
+        val draft = Customer(id = "", name = trimmed, defaultTier = tier)
+        val newId = customers.upsert(draft)
+        val saved = draft.copy(id = newId)
+        customerMap = customerMap + (newId to saved)
+        _state.update {
+            it.copy(
+                customers = customerMap.values.sortedBy { c -> c.name.lowercase() },
+                selectedCustomerId = newId,
+                tier = tier,
+                customerQuery = "",
+                error = null,
+            )
+        }
+        recompute()
+        return QuickAddResult.Created(saved)
+    }
+
+    fun setOnCredit(on: Boolean) {
+        if (on && _state.value.selectedCustomerId == null) return
+        if (on) {
+            paidManuallyEdited = true
+            _state.update { it.copy(onCredit = true, paid = 0L, paidText = "0", error = null) }
+        } else {
+            paidManuallyEdited = false
+            _state.update { it.copy(onCredit = false, error = null) }
+        }
         recompute()
     }
 
@@ -254,8 +325,16 @@ class SaleViewModel @Inject constructor(
                         entries.clear()
                         paidManuallyEdited = false
                         pendingNumber = null
+                        _state.update {
+                            it.copy(
+                                selectedCustomerId = null,
+                                tier = PriceTier.RETAIL,
+                                onCredit = false,
+                                customerQuery = "",
+                                error = null,
+                            )
+                        }
                         recompute()
-                        _state.update { it.copy(error = null) }
                         SubmitResult.Saved(number)
                     }
                     is CommitResult.Failed -> {
@@ -340,11 +419,21 @@ class SaleViewModel @Inject constructor(
             )
         }
 
+        val allCustomers = customerMap.values.sortedBy { TextFold.fold(it.name) }
+        val customerMatches = PartyMatcher.search(current.customerQuery, allCustomers, { it.name }, limit = 5)
+        val foldedCustQuery = TextFold.fold(current.customerQuery)
+        val canQuickAdd = foldedCustQuery.isNotEmpty() &&
+            allCustomers.none { TextFold.fold(it.name) == foldedCustQuery }
+        val canCredit = current.selectedCustomerId != null
+
         _state.update {
             it.copy(
                 catalog = catalogItems,
                 categories = categories,
                 lineCount = uiLines.size,
+                customerMatches = customerMatches,
+                canQuickAdd = canQuickAdd,
+                canCredit = canCredit,
                 lines = uiLines,
                 total = total,
                 paid = paid,

@@ -3,6 +3,7 @@ package com.example.hitasshop.feature.sale
 import com.example.hitasshop.data.memory.InMemoryStore
 import com.example.hitasshop.domain.Fixtures
 import com.example.hitasshop.domain.PriceResolver
+import com.example.hitasshop.domain.QuickAddResult
 import com.example.hitasshop.domain.SaleError
 import com.example.hitasshop.domain.SaleOutcome
 import com.example.hitasshop.domain.model.Customer
@@ -16,6 +17,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -25,6 +27,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -247,5 +250,54 @@ class SaleViewModelTest {
         v.tap("p1")
         assertTrue(v.submit() is SubmitResult.Saved)
         assertEquals(1, flaky.numbers.distinct().size)
+    }
+
+    @Test
+    fun `quick add creates a customer with the current tier and selects it`() = runTest {
+        val s = seeded()
+        val v = vm(s)
+        v.setTier(PriceTier.WALK_IN)
+        val r = v.quickAddCustomer("  Anh Tư ") as QuickAddResult.Created
+        assertEquals("Anh Tư", r.item.name)
+        assertEquals(PriceTier.WALK_IN, s.getCustomer(r.item.id)!!.defaultTier)
+        assertEquals(r.item.id, v.state.value.selectedCustomerId)
+    }
+
+    @Test
+    fun `a name that already exists ignoring case and accents selects the old customer`() = runTest {
+        val s = seeded()
+        val v = vm(s)
+        val r = v.quickAddCustomer("anh ba") as QuickAddResult.Existing
+        assertEquals("c1", r.item.id)
+        assertEquals(1, s.observeCustomers().first().size)
+    }
+
+    @Test
+    fun `blank name creates nothing and matches follow the query`() = runTest {
+        val s = seeded()
+        val v = vm(s)
+        assertEquals(QuickAddResult.BlankName, v.quickAddCustomer("   "))
+        v.setCustomerQuery("ba")
+        advanceUntilIdle()
+        assertEquals(listOf("c1"), v.state.value.customerMatches.map { it.id })
+        assertTrue(v.state.value.canQuickAdd)
+        v.setCustomerQuery("Anh Ba")
+        advanceUntilIdle()
+        assertFalse(v.state.value.canQuickAdd)
+    }
+
+    @Test
+    fun `credit needs a customer, starts at zero paid and resets when the customer is cleared`() = runTest {
+        val v = vm(seeded())
+        v.tap("p1")
+        v.setOnCredit(true)
+        assertFalse(v.state.value.onCredit)
+        v.selectCustomer("c1")
+        v.setOnCredit(true)
+        assertEquals(0L, v.state.value.paid)
+        assertEquals(v.state.value.total, v.state.value.debt)
+        v.selectCustomer(null)
+        assertFalse(v.state.value.onCredit)
+        assertEquals(v.state.value.total, v.state.value.paid)
     }
 }
