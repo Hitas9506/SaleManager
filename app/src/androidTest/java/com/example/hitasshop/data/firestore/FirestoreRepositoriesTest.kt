@@ -8,6 +8,7 @@ import com.example.hitasshop.domain.SaleDraft
 import com.example.hitasshop.domain.SaleDraftLine
 import com.example.hitasshop.domain.SaleOutcome
 import com.example.hitasshop.domain.model.Cost
+import com.example.hitasshop.domain.model.Customer
 import com.example.hitasshop.domain.model.PriceKind
 import com.example.hitasshop.domain.model.PriceRule
 import com.example.hitasshop.domain.model.PriceTier
@@ -109,5 +110,29 @@ class FirestoreRepositoriesTest {
         assertEquals(CommitResult.AlreadyCommitted, repoA.commit(ok))
         dbA.enableNetwork().await()
         assertEquals(1500L, products.get("p1")!!.stockBase)
+    }
+
+    @Test
+    fun updateDetailsKeepsStockAndCost() = runBlocking {
+        val sales = FirestoreSaleRepository(dbA, paths)
+        products.upsert(wire())
+        val stale = products.get("p1")!!
+        sales.commit(saleOk("HD-UPD", qtyBase = 1000))
+        products.updateDetails(stale.copy(name = "Dây điện 2.5 mm"))
+        val updated = products.get("p1")!!
+        assertEquals("Dây điện 2.5 mm", updated.name)
+        assertEquals(1500L, updated.stockBase)
+        assertEquals(Cost("roll", 200_000L), updated.currentCost)
+    }
+
+    @Test
+    fun updateProfileKeepsBalance() = runBlocking {
+        val customers = FirestoreCustomerRepository(dbA, paths)
+        customers.upsert(Customer("c1", "Anh Ba", balance = 200_000L))
+        val stale = customers.getCustomer("c1")!!
+        customers.updateProfile(stale.copy(phone = "0909", balance = 0L))
+        val updated = customers.getCustomer("c1")!!
+        assertEquals("0909", updated.phone)
+        assertEquals(200_000L, updated.balance)
     }
 }

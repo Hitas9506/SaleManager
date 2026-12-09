@@ -54,19 +54,22 @@ internal object Mappers {
 
     private fun Map<String, Any?>.toCost(): Cost = Cost(str("unitId"), long("amount"))
 
-    fun Product.toMap(): Map<String, Any?> = mapOf(
+    fun Product.toDetailsMap(): Map<String, Any?> = mapOf(
         "schemaVersion" to SCHEMA_VERSION,
         "name" to name,
         "category" to category,
         "units" to units.map { mapOf("id" to it.id, "name" to it.name, "factor" to it.factor) },
         "purchaseUnitId" to purchaseUnitId,
         "specs" to specs,
-        "stockBase" to stockBase,
-        "stockValue" to stockValue,
-        "currentCost" to currentCost?.toMap(),
         "prices" to prices.map {
             mapOf("unitId" to it.unitId, "tier" to it.tier.name, "kind" to it.kind.name, "value" to it.value)
         },
+    )
+
+    fun Product.toMap(): Map<String, Any?> = toDetailsMap() + mapOf(
+        "stockBase" to stockBase,
+        "stockValue" to stockValue,
+        "currentCost" to currentCost?.toMap(),
         "supplierCodes" to supplierCodes,
     )
 
@@ -92,11 +95,14 @@ internal object Mappers {
         supplierCodes = data.strMap("supplierCodes"),
     )
 
-    fun Customer.toMap(): Map<String, Any?> = mapOf(
+    fun Customer.toProfileMap(): Map<String, Any?> = mapOf(
         "schemaVersion" to SCHEMA_VERSION,
         "name" to name,
         "phone" to phone,
         "defaultTier" to defaultTier.name,
+    )
+
+    fun Customer.toMap(): Map<String, Any?> = toProfileMap() + mapOf(
         "balance" to balance,
     )
 
@@ -108,10 +114,13 @@ internal object Mappers {
         balance = data.long("balance"),
     )
 
-    fun Supplier.toMap(): Map<String, Any?> = mapOf(
+    fun Supplier.toProfileMap(): Map<String, Any?> = mapOf(
         "schemaVersion" to SCHEMA_VERSION,
         "name" to name,
         "phone" to phone,
+    )
+
+    fun Supplier.toMap(): Map<String, Any?> = toProfileMap() + mapOf(
         "balance" to balance,
         "importMapping" to importMapping?.let {
             mapOf(

@@ -1,7 +1,9 @@
 package com.example.hitasshop.data.firestore
 
 import com.example.hitasshop.core.StorePaths
+import com.example.hitasshop.data.firestore.Mappers.toDetailsMap
 import com.example.hitasshop.data.firestore.Mappers.toMap
+import com.example.hitasshop.data.firestore.Mappers.toProfileMap
 import com.example.hitasshop.data.firestore.Mappers.toTimestamp
 import com.example.hitasshop.domain.Ledger
 import com.example.hitasshop.domain.LedgerResult
@@ -76,6 +78,11 @@ class FirestoreProductRepository @Inject constructor(
         val ref = col.docOrNew(product.id)
         ref.set(product.copy(id = ref.id).toMap()).await()
         return ref.id
+    }
+
+    override suspend fun updateDetails(product: Product) {
+        require(product.id.isNotBlank()) { "Product id is required for updateDetails" }
+        col.document(product.id).update(product.toDetailsMap()).await()
     }
 
     override suspend fun updateCosts(updates: List<CostUpdate>) {
@@ -180,6 +187,11 @@ class FirestoreCustomerRepository @Inject constructor(
         ref.set(c.copy(id = ref.id).toMap()).await()
         return ref.id
     }
+
+    override suspend fun updateProfile(c: Customer) {
+        require(c.id.isNotBlank()) { "Customer id is required for updateProfile" }
+        col.document(c.id).update(c.toProfileMap()).await()
+    }
 }
 
 class FirestoreSupplierRepository @Inject constructor(
@@ -199,6 +211,11 @@ class FirestoreSupplierRepository @Inject constructor(
         val ref = col.docOrNew(s.id)
         ref.set(s.copy(id = ref.id).toMap()).await()
         return ref.id
+    }
+
+    override suspend fun updateProfile(s: Supplier) {
+        require(s.id.isNotBlank()) { "Supplier id is required for updateProfile" }
+        col.document(s.id).update(s.toProfileMap()).await()
     }
 }
 

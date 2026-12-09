@@ -128,16 +128,18 @@ class ProductEditViewModel(
         }
 
         val base = existing
-        val product = if (base != null) {
-            base.copy(
+        val id = if (base != null) {
+            val product = base.copy(
                 name = trimmedName,
                 category = s.category.trim(),
                 units = s.units,
                 purchaseUnitId = s.purchaseUnitId,
                 prices = s.prices,
             )
+            repo.updateDetails(product)
+            base.id
         } else {
-            Product(
+            val product = Product(
                 id = "",
                 name = trimmedName,
                 category = s.category.trim(),
@@ -148,8 +150,8 @@ class ProductEditViewModel(
                 currentCost = null,
                 prices = s.prices,
             )
+            repo.upsert(product)
         }
-        val id = repo.upsert(product)
         return SaveResult.Saved(id)
     }
 

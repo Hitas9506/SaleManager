@@ -44,6 +44,7 @@ interface ProductRepository {
     fun observeAll(): Flow<List<Product>>
     suspend fun get(id: String): Product?
     suspend fun upsert(product: Product): String
+    suspend fun updateDetails(product: Product)
     suspend fun updateCosts(updates: List<CostUpdate>)
     suspend fun linkSupplierCode(productId: String, supplierId: String, code: String)
     suspend fun adjustStock(productId: String, deltaBase: Long, deltaValue: Long, note: String)
@@ -55,12 +56,14 @@ interface CustomerRepository {
     fun observeCustomers(): Flow<List<Customer>>
     suspend fun getCustomer(id: String): Customer?
     suspend fun upsert(c: Customer): String
+    suspend fun updateProfile(c: Customer)
 }
 
 interface SupplierRepository {
     fun observeSuppliers(): Flow<List<Supplier>>
     suspend fun getSupplier(id: String): Supplier?
     suspend fun upsert(s: Supplier): String
+    suspend fun updateProfile(s: Supplier)
 }
 
 interface SaleRepository {

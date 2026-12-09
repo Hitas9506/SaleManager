@@ -59,6 +59,23 @@ class InMemoryStore :
         return id
     }
 
+    override suspend fun updateDetails(product: Product) {
+        if (product.id.isBlank()) return
+        products.update { map ->
+            val current = map[product.id] ?: return@update map
+            map + (
+                product.id to current.copy(
+                    name = product.name,
+                    category = product.category,
+                    units = product.units,
+                    purchaseUnitId = product.purchaseUnitId,
+                    specs = product.specs,
+                    prices = product.prices,
+                )
+            )
+        }
+    }
+
     override suspend fun updateCosts(updates: List<CostUpdate>) {
         products.update { map ->
             val next = map.toMutableMap()
@@ -124,11 +141,38 @@ class InMemoryStore :
         return id
     }
 
+    override suspend fun updateProfile(c: Customer) {
+        if (c.id.isBlank()) return
+        customers.update { map ->
+            val current = map[c.id] ?: return@update map
+            map + (
+                c.id to current.copy(
+                    name = c.name,
+                    phone = c.phone,
+                    defaultTier = c.defaultTier,
+                )
+            )
+        }
+    }
+
     override suspend fun getSupplier(id: String): Supplier? = suppliers.value[id]
     override suspend fun upsert(s: Supplier): String {
         val id = s.id.ifBlank { UUID.randomUUID().toString() }
         suppliers.update { it + (id to s.copy(id = id)) }
         return id
+    }
+
+    override suspend fun updateProfile(s: Supplier) {
+        if (s.id.isBlank()) return
+        suppliers.update { map ->
+            val current = map[s.id] ?: return@update map
+            map + (
+                s.id to current.copy(
+                    name = s.name,
+                    phone = s.phone,
+                )
+            )
+        }
     }
 
     override suspend fun commit(ok: SaleOutcome.Ok): CommitResult {

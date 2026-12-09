@@ -20,6 +20,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Ignore
 import org.junit.Test
 import java.time.Instant
 
@@ -140,5 +141,69 @@ class InMemoryStoreTest {
         assertEquals(LedgerResult.Ok(40_000), s.record(PartyType.CUSTOMER, "c1", 60_000, "", now, "pay-1"))
         assertEquals(LedgerResult.Ok(40_000), s.record(PartyType.CUSTOMER, "c1", 60_000, "", now, "pay-1"))
         assertEquals(40_000L, s.getCustomer("c1")!!.balance)
+    }
+
+    @Test
+    fun `updateDetails keeps stock and cost changed after the profile was read`() = runTest {
+        val s = seeded()
+        val stale = s.get("p1")!!
+        val ok = SaleBuilder.build(
+            SaleDraft("c1", PriceTier.RETAIL, listOf(SaleDraftLine("p1", "roll", 1000)), 230_000),
+            mapOf("p1" to stale),
+            s.getCustomer("c1"),
+            "HD1",
+            now,
+        ) as SaleOutcome.Ok
+        s.commit(ok)
+        s.updateDetails(stale.copy(name = "Dây điện 2.5 mm"))
+        val current = s.get("p1")!!
+        assertEquals("Dây điện 2.5 mm", current.name)
+        assertEquals(1500L, current.stockBase)
+        assertEquals(Cost("roll", 200_000), current.currentCost)
+    }
+
+    @Test
+    fun `updateDetails keeps supplier codes`() = runTest {
+        val s = InMemoryStore().also {
+            it.upsert(Fixtures.wire().copy(supplierCodes = mapOf("s1" to "D25")))
+        }
+        s.updateDetails(s.get("p1")!!.copy(name = "Mới", supplierCodes = emptyMap()))
+        assertEquals("D25", s.get("p1")!!.supplierCodes["s1"])
+    }
+
+    @Ignore("chờ Task 3.1")
+    @Test
+    fun `updateDetails keeps aliases`() = runTest {
+        // Unlocked after Task 3.1 adds Product.aliases
+    }
+
+    @Test
+    fun `updateProfile keeps balance`() = runTest {
+        val s = seeded()
+        val staleCustomer = s.getCustomer("c1")!!
+        val saleOk = SaleBuilder.build(
+            SaleDraft("c1", PriceTier.RETAIL, listOf(SaleDraftLine("p1", "roll", 1000)), 30_000),
+            mapOf("p1" to s.get("p1")!!),
+            staleCustomer,
+            "HD1",
+            now,
+        ) as SaleOutcome.Ok
+        s.commit(saleOk)
+        s.updateProfile(staleCustomer.copy(phone = "0909"))
+        assertEquals(200_000L, s.getCustomer("c1")!!.balance)
+        assertEquals("0909", s.getCustomer("c1")!!.phone)
+
+        val staleSupplier = s.getSupplier("s1")!!
+        val purchaseOk = PurchaseBuilder.build(
+            PurchaseDraft("s1", listOf(PurchaseDraftLine("p1", "roll", 1000, 240_000)), 0),
+            mapOf("p1" to s.get("p1")!!),
+            staleSupplier,
+            "NH1",
+            now,
+        ) as PurchaseOutcome.Ok
+        s.commit(purchaseOk)
+        s.updateProfile(staleSupplier.copy(phone = "0808"))
+        assertEquals(240_000L, s.getSupplier("s1")!!.balance)
+        assertEquals("0808", s.getSupplier("s1")!!.phone)
     }
 }
