@@ -133,13 +133,12 @@ class SaleViewModel @Inject constructor(
 
     fun selectCustomer(id: String?) {
         val current = _state.value
-        val tier = if (id == null) PriceTier.WALK_IN else customerMap[id]?.defaultTier ?: current.tier
         val nextOnCredit = if (id == null) false else current.onCredit
         if (id == null) paidManuallyEdited = false
         _state.update {
             it.copy(
                 selectedCustomerId = id,
-                tier = tier,
+                tier = PriceTier.RETAIL,
                 onCredit = nextOnCredit,
                 error = null,
             )
@@ -161,7 +160,7 @@ class SaleViewModel @Inject constructor(
             _state.update {
                 it.copy(
                     selectedCustomerId = existing.id,
-                    tier = existing.defaultTier,
+                    tier = PriceTier.RETAIL,
                     customerQuery = "",
                     error = null,
                 )
@@ -169,8 +168,7 @@ class SaleViewModel @Inject constructor(
             recompute()
             return QuickAddResult.Existing(existing)
         }
-        val tier = _state.value.tier
-        val draft = Customer(id = "", name = trimmed, defaultTier = tier)
+        val draft = Customer(id = "", name = trimmed, defaultTier = PriceTier.RETAIL)
         val newId = customers.upsert(draft)
         val saved = draft.copy(id = newId)
         customerMap = customerMap + (newId to saved)
@@ -178,7 +176,7 @@ class SaleViewModel @Inject constructor(
             it.copy(
                 customers = customerMap.values.sortedBy { c -> c.name.lowercase() },
                 selectedCustomerId = newId,
-                tier = tier,
+                tier = PriceTier.RETAIL,
                 customerQuery = "",
                 error = null,
             )
@@ -199,8 +197,8 @@ class SaleViewModel @Inject constructor(
         recompute()
     }
 
-    fun setTier(t: PriceTier) {
-        _state.update { it.copy(tier = t, error = null) }
+    fun setTier(@Suppress("UNUSED_PARAMETER") t: PriceTier) {
+        _state.update { it.copy(tier = PriceTier.RETAIL, error = null) }
         recompute()
     }
 
@@ -268,7 +266,7 @@ class SaleViewModel @Inject constructor(
         if (foldedCust.isNotEmpty() && _state.value.selectedCustomerId == null) {
             val match = customerMap.values.firstOrNull { TextFold.fold(it.name) == foldedCust }
             if (match != null) {
-                _state.update { it.copy(selectedCustomerId = match.id, tier = match.defaultTier) }
+                _state.update { it.copy(selectedCustomerId = match.id, tier = PriceTier.RETAIL) }
             }
         }
         _state.update { it.copy(error = null) }
@@ -330,6 +328,91 @@ class SaleViewModel @Inject constructor(
         recompute()
     }
 
+    suspend fun submitWithDetails(
+        customerNameInput: String,
+        isCredit: Boolean,
+        prepaymentAmount: Long? = null,
+    ): SubmitResult {
+        if (submitting) return SubmitResult.Failed("Đang lưu hóa đơn")
+        submitting = true
+        try {
+            val s = _state.value
+            val total = s.total
+            val trimmedName = customerNameInput.trim()
+            val resolvedPaid = if (isCredit) {
+                (prepaymentAmount ?: 0L).coerceAtLeast(0L)
+            } else {
+                total
+            }
+            if (resolvedPaid > total) {
+                val msg = "Số tiền trả trước không được vượt quá tổng hóa đơn"
+                setError(msg)
+                return SubmitResult.Failed(msg)
+            }
+
+            val needCustomerRecord = isCredit || trimmedName.isNotEmpty()
+            val customer: Customer? = if (!needCustomerRecord) {
+                null
+            } else {
+                val effectiveName = trimmedName.ifEmpty { "Khách lẻ" }
+                val folded = TextFold.fold(effectiveName)
+                val existing = customerMap.values.firstOrNull { TextFold.fold(it.name) == folded }
+                existing ?: run {
+                    val draftCustomer = Customer(id = "", name = effectiveName, defaultTier = PriceTier.RETAIL)
+                    val newId = customers.upsert(draftCustomer)
+                    val savedCustomer = customers.getCustomer(newId) ?: draftCustomer.copy(id = newId)
+                    customerMap = customerMap + (newId to savedCustomer)
+                    savedCustomer
+                }
+            }
+
+            val number = pendingNumber ?: InvoiceNumber.generate(
+                "HD",
+                clock.instant(),
+                ZoneId.of("Asia/Ho_Chi_Minh"),
+                random,
+            ).also { pendingNumber = it }
+            val draft = SaleDraft(
+                customerId = customer?.id,
+                tier = s.tier,
+                lines = entries.map { SaleDraftLine(it.productId, it.unitId, it.qtyBase, it.overrideUnitPrice) },
+                paid = resolvedPaid,
+            )
+            return when (val out = SaleBuilder.build(draft, productMap, customer, number, clock.instant())) {
+                is SaleOutcome.Ok -> when (val res = sales.commit(out)) {
+                    CommitResult.Committed, CommitResult.Queued, CommitResult.AlreadyCommitted -> {
+                        entries.clear()
+                        paidManuallyEdited = false
+                        pendingNumber = null
+                        _state.update {
+                            it.copy(
+                                selectedCustomerId = null,
+                                tier = PriceTier.RETAIL,
+                                onCredit = false,
+                                customerQuery = "",
+                                error = null,
+                            )
+                        }
+                        recompute()
+                        SubmitResult.Saved(number)
+                    }
+                    is CommitResult.Failed -> {
+                        val msg = res.cause.message ?: "Lưu hóa đơn thất bại"
+                        setError(msg)
+                        SubmitResult.Failed(msg)
+                    }
+                }
+                is SaleOutcome.Rejected -> {
+                    val msg = out.error.toString()
+                    setError(msg)
+                    SubmitResult.Failed(msg)
+                }
+            }
+        } finally {
+            submitting = false
+        }
+    }
+
     suspend fun submit(): SubmitResult {
         if (submitting) return SubmitResult.Failed("Đang lưu hóa đơn")
         submitting = true
@@ -388,7 +471,7 @@ class SaleViewModel @Inject constructor(
         val uiLines = entries.mapNotNull { entry ->
             val p = productMap[entry.productId] ?: return@mapNotNull null
             val u = p.units.find { it.id == entry.unitId } ?: return@mapNotNull null
-            val resolved = PriceResolver.price(p, u.id, current.tier)
+            val resolved = PriceResolver.defaultPrice(p, u.id)
             val listPrice = resolved ?: entry.overrideUnitPrice ?: 0L
             val unitPrice = entry.overrideUnitPrice ?: listPrice
             SaleUiLine(
@@ -429,8 +512,8 @@ class SaleViewModel @Inject constructor(
         val filteredProducts = CatalogFilter.apply(allProducts, current.query, current.category, StockFilter.IN_STOCK)
         val catalogItems = filteredProducts.mapNotNull { product ->
             if (product.units.isEmpty()) return@mapNotNull null
-            val defaultUnit = DefaultUnit.pick(product, current.tier)
-            val price = PriceResolver.price(product, defaultUnit.id, current.tier)
+            val defaultUnit = DefaultUnit.pick(product, PriceTier.RETAIL)
+            val price = PriceResolver.defaultPrice(product, defaultUnit.id)
             val priceText = price?.let { "${VndFormat.format(it)}đ/${defaultUnit.name}" } ?: "Chưa có giá"
             val stockText = Quantities.format(product.stockBase, product.units)
             val firstIdx = uiLines.indexOfFirst { it.productId == product.id }

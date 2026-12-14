@@ -238,6 +238,10 @@ class FirestoreSaleRepository @Inject constructor(
         col.whereGreaterThanOrEqualTo("createdAt", from.toTimestamp())
             .whereLessThan("createdAt", to.toTimestamp())
             .observeSnapshots(Mappers::toSaleInvoice)
+
+    override fun observeSalesForCustomer(customerId: String): Flow<List<SaleInvoice>> =
+        col.whereEqualTo("customerId", customerId)
+            .observeSnapshots(Mappers::toSaleInvoice)
 }
 
 class FirestorePurchaseRepository @Inject constructor(

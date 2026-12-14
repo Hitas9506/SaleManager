@@ -197,4 +197,78 @@ class PurchaseViewModelTest {
         assertEquals(r.item.id, v.state.value.selectedSupplierId)
         assertTrue(v.quickAddSupplier("thinh phat") is QuickAddResult.Existing<*>)
     }
+
+    @Test
+    fun `loadLines merges duplicate product-unit rows and auto-selects matching supplier`() = runTest {
+        val v = vm(seededWithCost())
+        v.loadLines(
+            draftLines = listOf(
+                com.example.hitasshop.domain.PurchaseDraftLine("p1", "roll", 1000L, 190_000L),
+                com.example.hitasshop.domain.PurchaseDraftLine("p1", "roll", 2000L, 195_000L),
+            ),
+            supplierName = "cadivi",
+        )
+        assertEquals("s1", v.state.value.selectedSupplierId)
+        val line = v.state.value.lines.single()
+        assertEquals(3000L, line.qtyBase)
+        assertEquals(195_000L, line.unitCost)
+        assertEquals(585_000L, v.state.value.total)
+    }
+
+    @Test
+    fun `setCost and setDiscount compute net unitCost and submit discounted total and debt`() = runTest {
+        val s = seededWithCost()
+        val v = vm(s)
+        v.selectSupplier("s1")
+        v.tap("p1")
+        v.setCost(0, "128000")
+        v.setDiscount(0, "52")
+
+        val line = v.state.value.lines.single()
+        assertEquals(128_000L, line.grossUnitCost)
+        assertEquals(52.0, line.discountPercent, 1e-6)
+        assertEquals("52", line.discountText)
+        assertEquals(61_440L, line.unitCost)
+        assertEquals(61_440L, line.lineTotal)
+        assertEquals(61_440L, v.state.value.total)
+
+        v.setPaid("50000")
+        assertTrue(v.submit() is SubmitResult.Saved)
+        assertEquals(11_440L, s.getSupplier("s1")!!.balance)
+    }
+
+    @Test
+    fun `loadLines preserves grossUnitCost and discountPercent`() = runTest {
+        val v = vm(seededWithCost())
+        v.loadLines(
+            draftLines = listOf(
+                com.example.hitasshop.domain.PurchaseDraftLine(
+                    productId = "p1",
+                    unitId = "roll",
+                    qtyBase = 2000L,
+                    unitCost = 61_440L,
+                    grossUnitCost = 128_000L,
+                    discountPercent = 52.0,
+                ),
+            ),
+            supplierName = "cadivi",
+        )
+        val line = v.state.value.lines.single()
+        assertEquals(128_000L, line.grossUnitCost)
+        assertEquals(52.0, line.discountPercent, 1e-6)
+        assertEquals("52", line.discountText)
+        assertEquals(61_440L, line.unitCost)
+        assertEquals(122_880L, line.lineTotal)
+    }
+
+    @Test
+    fun `submit succeeds without selecting supplier by auto-creating default supplier`() = runTest {
+        val s = InMemoryStore().also {
+            it.upsert(Fixtures.wire(stockBase = 0L, stockValue = 0L))
+        }
+        val v = vm(s)
+        v.tap("p1")
+        assertTrue(v.submit() is SubmitResult.Saved)
+        assertEquals(1000L, s.get("p1")!!.stockBase)
+    }
 }

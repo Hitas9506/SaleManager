@@ -3,12 +3,17 @@ package com.example.hitasshop.feature.dashboard
 import com.example.hitasshop.data.memory.InMemoryStore
 import com.example.hitasshop.domain.DateRange
 import com.example.hitasshop.domain.Fixtures
+import com.example.hitasshop.domain.PurchaseBuilder
+import com.example.hitasshop.domain.PurchaseDraft
+import com.example.hitasshop.domain.PurchaseDraftLine
+import com.example.hitasshop.domain.PurchaseOutcome
 import com.example.hitasshop.domain.SaleBuilder
 import com.example.hitasshop.domain.SaleDraft
 import com.example.hitasshop.domain.SaleDraftLine
 import com.example.hitasshop.domain.SaleOutcome
 import com.example.hitasshop.domain.model.PriceTier
 import com.example.hitasshop.domain.model.SaleInvoice
+import com.example.hitasshop.domain.model.Supplier
 import com.example.hitasshop.domain.repo.CommitResult
 import com.example.hitasshop.domain.repo.SaleRepository
 import kotlinx.coroutines.Dispatchers
@@ -51,7 +56,7 @@ class DashboardViewModelTest {
     @Test
     fun `negative stock products need review`() = runTest {
         val s = InMemoryStore().also { it.upsert(Fixtures.wire(stockBase = -50, stockValue = 0)) }
-        val vm = DashboardViewModel(s, s, Clock.systemUTC(), ZoneOffset.UTC)
+        val vm = DashboardViewModel(s, s, s, Clock.systemUTC(), ZoneOffset.UTC)
         assertEquals(listOf("p1"), vm.needsReview.first { it.isNotEmpty() }.map { it.id })
     }
 
@@ -69,7 +74,7 @@ class DashboardViewModelTest {
                 return s.observeSalesBetween(from, to)
             }
         }
-        val vm = DashboardViewModel(spySales, s, clock, zone)
+        val vm = DashboardViewModel(spySales, s, s, clock, zone)
         vm.today.first()
         vm.thisMonth.first()
 
@@ -105,7 +110,7 @@ class DashboardViewModelTest {
         ) as SaleOutcome.Ok
         s.commit(dec6Ok)
 
-        val vm = DashboardViewModel(s, s, virtualClock, zone)
+        val vm = DashboardViewModel(s, s, s, virtualClock, zone)
         val job = backgroundScope.launch(stdDispatcher) { vm.today.collect {} }
         runCurrent()
         assertEquals(230_000L, vm.today.value.revenue)
@@ -114,5 +119,66 @@ class DashboardViewModelTest {
         runCurrent()
         assertEquals(0L, vm.today.value.revenue)
         job.cancel()
+    }
+
+    @Test
+    fun `weeklyRevenue returns 7 daily points ending today`() = runTest {
+        val zone = ZoneId.of("Asia/Ho_Chi_Minh")
+        val clock = Clock.fixed(Instant.parse("2026-12-06T05:00:00Z"), zone)
+        val s = InMemoryStore().also {
+            it.upsert(Fixtures.wire(stockBase = 10_000L, stockValue = 2_000_000L))
+        }
+        val dec5 = SaleBuilder.build(
+            SaleDraft(null, PriceTier.RETAIL, listOf(SaleDraftLine("p1", "roll", 1000)), 230_000),
+            mapOf("p1" to s.get("p1")!!),
+            null,
+            "HD-DEC5",
+            Instant.parse("2026-12-05T08:00:00Z"),
+        ) as SaleOutcome.Ok
+        s.commit(dec5)
+
+        val vm = DashboardViewModel(s, s, s, clock, zone)
+        val points = vm.weeklyRevenue.first { it.isNotEmpty() }
+        assertEquals(7, points.size)
+        assertEquals("30/11", points.first().label)
+        assertEquals("06/12", points.last().label)
+        assertEquals(230_000L, points[5].revenue)
+        assertEquals(0L, points[6].revenue)
+    }
+
+    @Test
+    fun `purchaseSpend aggregates today and month purchase totals`() = runTest {
+        val zone = ZoneId.of("Asia/Ho_Chi_Minh")
+        val clock = Clock.fixed(Instant.parse("2026-12-06T05:00:00Z"), zone)
+        val supplier = Supplier("s1", "Ngọc Vinh")
+        val s = InMemoryStore().also {
+            it.upsert(Fixtures.wire(stockBase = 0L, stockValue = 0L))
+            it.upsert(supplier)
+        }
+        val wire = s.get("p1")!!
+        val dec2 = PurchaseBuilder.build(
+            PurchaseDraft("s1", listOf(PurchaseDraftLine("p1", "roll", 2000L, 190_000L)), 380_000L),
+            mapOf("p1" to wire),
+            supplier,
+            "NH-DEC2",
+            Instant.parse("2026-12-02T04:00:00Z"),
+        ) as PurchaseOutcome.Ok
+        s.commit(dec2)
+
+        val dec6 = PurchaseBuilder.build(
+            PurchaseDraft("s1", listOf(PurchaseDraftLine("p1", "roll", 1000L, 195_000L)), 195_000L),
+            mapOf("p1" to s.get("p1")!!),
+            supplier,
+            "NH-DEC6",
+            Instant.parse("2026-12-06T04:00:00Z"),
+        ) as PurchaseOutcome.Ok
+        s.commit(dec6)
+
+        val vm = DashboardViewModel(s, s, s, clock, zone)
+        val summary = vm.purchaseSpend.first { it.monthCount == 2 }
+        assertEquals(195_000L, summary.todayTotal)
+        assertEquals(1, summary.todayCount)
+        assertEquals(575_000L, summary.monthTotal)
+        assertEquals(2, summary.monthCount)
     }
 }

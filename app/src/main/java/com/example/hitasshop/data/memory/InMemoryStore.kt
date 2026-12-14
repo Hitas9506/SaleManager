@@ -269,6 +269,9 @@ class InMemoryStore :
     override fun observeSalesBetween(from: Instant, to: Instant): Flow<List<SaleInvoice>> =
         sales.map { map -> map.values.filter { !it.createdAt.isBefore(from) && it.createdAt.isBefore(to) } }
 
+    override fun observeSalesForCustomer(customerId: String): Flow<List<SaleInvoice>> =
+        sales.map { map -> map.values.filter { it.customerId == customerId } }
+
     override fun observePurchasesBetween(from: Instant, to: Instant): Flow<List<PurchaseInvoice>> =
         purchases.map { map -> map.values.filter { !it.createdAt.isBefore(from) && it.createdAt.isBefore(to) } }
 

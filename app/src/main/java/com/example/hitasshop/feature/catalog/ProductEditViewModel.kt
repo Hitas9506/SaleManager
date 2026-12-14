@@ -122,19 +122,12 @@ class ProductEditViewModel(
             if (targetUnitId.isEmpty()) {
                 return@update s.copy(retailPriceText = text, priceError = null, error = null)
             }
-            val remaining = s.prices.filterNot { it.unitId == targetUnitId }
-            val generated = PriceTier.entries.map { tier ->
-                val value = if (tier == PriceTier.RETAIL) {
-                    parsed
-                } else {
-                    customTiers[tier]?.let { bp -> TierPricing.derive(parsed, bp) } ?: parsed
-                }
-                PriceRule(targetUnitId, tier, PriceKind.FIXED, value)
-            }
+            val remaining = s.prices.filterNot { it.unitId == targetUnitId && it.tier == PriceTier.RETAIL }
+            val singleRule = PriceRule(targetUnitId, PriceTier.RETAIL, PriceKind.FIXED, parsed)
             s.copy(
                 retailPriceText = text,
                 priceUnitId = targetUnitId,
-                prices = remaining + generated,
+                prices = remaining + singleRule,
                 priceError = null,
                 error = null,
             )
@@ -194,6 +187,14 @@ class ProductEditViewModel(
 
     fun setPurchaseUnit(unitId: String) = _state.update { it.copy(purchaseUnitId = unitId, error = null) }
 
+    fun updateUnitFactor(unitId: String, factor: Long) {
+        if (factor < 1L) return
+        _state.update { s ->
+            val nextUnits = s.units.map { u -> if (u.id == unitId) u.copy(factor = factor) else u }
+            s.copy(units = nextUnits, error = null)
+        }
+    }
+
     fun setPrice(unitId: String, tier: PriceTier, kind: PriceKind, value: Long) {
         _state.update { s ->
             val filtered = s.prices.filterNot { it.unitId == unitId && it.tier == tier }
@@ -221,7 +222,7 @@ class ProductEditViewModel(
         if (trimmedName.isEmpty()) return invalid("Tên hàng không được để trống")
         if (s.priceError != null) return invalid(s.priceError)
         if (s.selectedTemplate != null && s.prices.none { it.tier == PriceTier.RETAIL && it.value > 0L }) {
-            return invalid("Giá lẻ phải lớn hơn 0")
+            return invalid("Giá bán phải lớn hơn 0")
         }
         if (s.units.isEmpty()) return invalid("Cần ít nhất một đơn vị")
         if (s.units.any { it.name.isBlank() || it.factor < 1L }) return invalid("Đơn vị không hợp lệ")

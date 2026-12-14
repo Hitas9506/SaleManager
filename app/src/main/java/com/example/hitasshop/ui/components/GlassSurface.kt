@@ -73,7 +73,7 @@ fun GlassSurface(
     shape: Shape,
     modifier: Modifier = Modifier,
     tint: GlassTint = GlassTint.Neutral,
-    hazeState: HazeState? = LocalBackdropHazeState.current,
+    hazeState: HazeState? = null,
     enabled: Boolean = true,
     contentAlignment: Alignment = Alignment.Center,
     content: @Composable BoxScope.() -> Unit,
@@ -92,22 +92,22 @@ fun GlassSurface(
 
     val backgroundColor = when {
         !enabled -> HitasColors.SurfaceSubtle
-        useBlur -> when (tint) {
-            GlassTint.Neutral -> GlassTokens.NeutralGlassBackground
-            GlassTint.Red -> GlassTokens.RedGlassBackground
-            GlassTint.Black -> GlassTokens.BlackGlassBackground
-        }
-        else -> when (tint) {
+        reduceTransparency -> when (tint) {
             GlassTint.Neutral -> GlassTokens.FallbackNeutralBackground
             GlassTint.Red -> GlassTokens.FallbackRedBackground
             GlassTint.Black -> GlassTokens.FallbackBlackBackground
+        }
+        else -> when (tint) {
+            GlassTint.Neutral -> GlassTokens.NeutralGlassBackground
+            GlassTint.Red -> GlassTokens.RedGlassBackground
+            GlassTint.Black -> GlassTokens.BlackGlassBackground
         }
     }
 
     val hazeStyle = remember(backgroundColor) {
         HazeStyle(
-            backgroundColor = Color.Transparent,
-            blurRadius = GlassTokens.BlurRadius,
+            backgroundColor = HitasColors.Background,
+            blurRadius = 20.dp,
             tint = HazeTint(color = backgroundColor),
         )
     }
@@ -139,12 +139,6 @@ fun GlassSurface(
     }
 
     val baseModifier = modifier
-        .shadow(
-            elevation = if (enabled) 10.dp else 0.dp,
-            shape = shape,
-            ambientColor = HitasColors.Shadow,
-            spotColor = HitasColors.ShadowStrong,
-        )
         .clip(shape)
         .then(
             if (useBlur && enabled) {
@@ -172,9 +166,9 @@ fun GlassSurface(
  */
 fun Modifier.liquidGlassBackdrop(): Modifier = this.background(
     Brush.linearGradient(
-        0.0f to Color(0xFFDCECF8),
-        0.35f to Color(0xFFEBF3F9),
-        0.70f to Color(0xFFE3EEF7),
-        1.0f to Color(0xFFD9EAF6),
+        0.0f to Color(0xFFCDE6F8),
+        0.35f to Color(0xFFE9F4FC),
+        0.70f to Color(0xFFD6ECFA),
+        1.0f to Color(0xFFC7E3F7),
     ),
 )

@@ -68,7 +68,7 @@ fun CustomerPicker(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = if (selectedCustomer == null) "Khách vãng lai" else selectedCustomer.name,
+                    text = if (selectedCustomer == null) "Khách lẻ" else selectedCustomer.name,
                     style = MaterialTheme.typography.titleSmall.copy(
                         color = HitasColors.Ink,
                         fontWeight = FontWeight.SemiBold,
@@ -159,7 +159,7 @@ fun CustomerPicker(
                                 .padding(vertical = 12.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            Text("Khách vãng lai", style = MaterialTheme.typography.titleMedium)
+                            Text("Khách lẻ", style = MaterialTheme.typography.titleMedium)
                             if (selectedCustomer == null) {
                                 Text("Đang chọn", color = HitasColors.Accent, style = MaterialTheme.typography.bodySmall)
                             }
@@ -184,7 +184,9 @@ fun CustomerPicker(
                                     Text(c.phone, style = MaterialTheme.typography.bodySmall, color = HitasColors.InkMuted)
                                 }
                             }
-                            Text(tierLabel(c.defaultTier), style = MaterialTheme.typography.bodySmall, color = HitasColors.InkMuted)
+                            if (c.id == selectedCustomer?.id) {
+                                Text("Đang chọn", color = HitasColors.Accent, style = MaterialTheme.typography.bodySmall)
+                            }
                         }
                         HorizontalDivider(color = HitasColors.Border)
                     }

@@ -91,4 +91,17 @@ class SlipScannerTest {
         assertTrue(scanner(ex).scan(byteArrayOf(1)) is ScanOutcome.Failed)
         assertEquals(1, ex.calls)
     }
+
+    @Test
+    fun `purchase scan passes PURCHASE mode and extracts supplierName and unitCost`() = runTest {
+        val purchaseJson = """
+            {"isSlip":true,"supplierName":"Cadivi","lines":[{"text":"Dây điện 2.5 2 cuộn 190000","name":"Dây điện 2.5","qty":"2","unit":"cuộn","unitCost":190000,"confidence":0.95}]}
+        """.trimIndent()
+        val ex = FakeExtractor(Result.success(purchaseJson))
+        val r = scanner(ex).scan(byteArrayOf(1), mode = SlipMode.PURCHASE) as ScanOutcome.Ready
+        assertEquals(SlipMode.PURCHASE, ex.lastMode)
+        assertEquals(SlipMode.PURCHASE, r.mode)
+        assertEquals("Cadivi", r.supplierName)
+        assertEquals(190_000L, r.lines.single().unitCost)
+    }
 }

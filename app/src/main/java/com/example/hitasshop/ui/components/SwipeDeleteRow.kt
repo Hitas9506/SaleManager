@@ -5,10 +5,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
@@ -26,11 +28,17 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -39,9 +47,9 @@ import com.example.hitasshop.ui.theme.HitasColors
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * Wraps a list item so swiping from right to left reveals a red "Xóa" action
- * and triggers [onRequestDelete]. The red background is ONLY drawn while actively
- * swiping left so it never bleeds through translucent Liquid Glass cards at rest.
+ * Gmail / tdtstudentflow style progressive swipe-left-to-delete:
+ * reveals the red delete strip strictly proportional to the horizontal swipe distance
+ * so nothing is shown behind the card at rest and the red strip grows smoothly with the finger.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -51,52 +59,52 @@ fun SwipeDeleteRow(
     shape: Shape = GlassTokens.CardShape,
     content: @Composable () -> Unit,
 ) {
-    val dismissState = rememberSwipeToDismissBoxState(
+    var rowWidthPx by remember { mutableIntStateOf(0) }
+    lateinit var dismissState: androidx.compose.material3.SwipeToDismissBoxState
+    dismissState = rememberSwipeToDismissBoxState(
         confirmValueChange = { target ->
-            if (target == SwipeToDismissBoxValue.EndToStart) {
-                onRequestDelete()
+            if (target == SwipeToDismissBoxValue.EndToStart && rowWidthPx > 0) {
+                val draggedPx = -runCatching { dismissState.requireOffset() }.getOrDefault(0f)
+                if (draggedPx >= rowWidthPx * 0.52f) {
+                    onRequestDelete()
+                }
             }
             false
         },
-        positionalThreshold = { totalDistance -> totalDistance * 0.30f },
+        positionalThreshold = { totalDistance -> totalDistance * 0.55f },
     )
+    val density = LocalDensity.current
 
     SwipeToDismissBox(
         state = dismissState,
-        modifier = modifier,
+        modifier = modifier.onSizeChanged { rowWidthPx = it.width },
         enableDismissFromStartToEnd = false,
         enableDismissFromEndToStart = true,
         backgroundContent = {
-            if (dismissState.dismissDirection == SwipeToDismissBoxValue.EndToStart) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .clip(shape)
-                        .background(HitasColors.Danger)
-                        .padding(horizontal = 20.dp),
-                    contentAlignment = Alignment.CenterEnd,
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+            val offsetPx = runCatching { dismissState.requireOffset() }.getOrDefault(0f)
+            val revealPx = (-offsetPx).coerceAtLeast(0f)
+            Box(modifier = Modifier.fillMaxSize()) {
+                if (revealPx > 1f) {
+                    val revealDp = with(density) { revealPx.toDp() }
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .width(revealDp)
+                            .fillMaxHeight()
+                            .clip(shape)
+                            .background(HitasColors.Danger),
+                        contentAlignment = Alignment.CenterEnd,
                     ) {
                         Icon(
                             imageVector = Icons.Default.Delete,
                             contentDescription = "Xóa",
                             tint = Color.White,
-                            modifier = Modifier.size(20.dp),
-                        )
-                        Text(
-                            text = "Xóa",
-                            style = MaterialTheme.typography.titleSmall.copy(
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold,
-                            ),
+                            modifier = Modifier
+                                .padding(end = 20.dp)
+                                .size(22.dp),
                         )
                     }
                 }
-            } else {
-                Box(modifier = Modifier.fillMaxSize())
             }
         },
         content = { content() },

@@ -8,10 +8,12 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -95,31 +97,52 @@ private val CameraGlyph: ImageVector by lazy {
         }.build()
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun HitasCard(
     modifier: Modifier = Modifier,
     isWarning: Boolean = false,
+    selected: Boolean = false,
     onClick: (() -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
     contentPadding: PaddingValues = PaddingValues(16.dp),
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val shape = GlassTokens.CardShape
-    val cardModifier = modifier.fillMaxWidth().then(
-        if (onClick != null) Modifier.clip(shape).clickable(onClick = onClick) else Modifier
-    )
+    val clickModifier = when {
+        onLongClick != null -> Modifier.combinedClickable(
+            onClick = onClick ?: {},
+            onLongClick = onLongClick,
+        )
+        onClick != null -> Modifier.clickable(onClick = onClick)
+        else -> Modifier
+    }
     if (isWarning) {
+        val cardModifier = modifier.fillMaxWidth().clip(shape).then(clickModifier)
         Surface(
             modifier = cardModifier,
             shape = shape,
             color = HitasColors.DangerTint,
-            border = BorderStroke(0.5.dp, HitasColors.Danger),
+            border = BorderStroke(if (selected) 2.dp else 0.5.dp, if (selected) HitasColors.Accent else HitasColors.Danger),
             shadowElevation = 2.dp,
         ) {
             Column(modifier = Modifier.padding(contentPadding), content = content)
         }
     } else {
-        GlassSurface(modifier = cardModifier, shape = shape, tint = GlassTint.Neutral) {
-            Column(modifier = Modifier.padding(contentPadding), content = content)
+        GlassSurface(
+            modifier = modifier
+                .fillMaxWidth()
+                .then(if (selected) Modifier.border(2.dp, HitasColors.Accent, shape) else Modifier),
+            shape = shape,
+            tint = GlassTint.Neutral,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(clickModifier)
+                    .padding(contentPadding),
+                content = content,
+            )
         }
     }
 }

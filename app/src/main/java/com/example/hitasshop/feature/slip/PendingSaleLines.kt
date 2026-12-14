@@ -26,4 +26,5 @@ class PendingSaleLines @Inject constructor() {
 @HiltViewModel
 class PendingCartHostViewModel @Inject constructor(
     val pending: PendingSaleLines,
+    val pendingPurchase: PendingPurchaseLines,
 ) : ViewModel()

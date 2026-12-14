@@ -146,7 +146,7 @@ object SaleBuilder {
             id = number,
             number = number,
             customerId = draft.customerId,
-            customerName = customer?.name ?: "Khách vãng lai",
+            customerName = customer?.name ?: "Khách lẻ",
             tier = draft.tier,
             lines = saleLines,
             total = total,

@@ -12,6 +12,8 @@ data class PurchaseDraftLine(
     val unitId: String,
     val qtyBase: Long,
     val unitCost: Long,
+    val grossUnitCost: Long = unitCost,
+    val discountPercent: Double = 0.0,
 )
 
 data class PurchaseDraft(

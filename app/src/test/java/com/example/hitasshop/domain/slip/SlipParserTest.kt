@@ -61,4 +61,49 @@ class SlipParserTest {
         assertTrue(SlipParser.parse("không phải json").isFailure)
         assertTrue(SlipParser.parse("[1,2]").isFailure)
     }
+
+    @Test
+    fun `parses purchase invoice supplierName and integer or formatted unitCost`() {
+        val r = ok(
+            """{
+                "isSlip": true,
+                "supplierName": "Công ty Cadivi",
+                "lines": [
+                    {"text": "Dây 2.5 5 cuộn 180k", "name": "Dây 2.5", "qty": "5", "unit": "cuộn", "unitCost": 180000, "confidence": 0.95},
+                    {"text": "Ổ cắm 10 cái 42.000đ", "name": "Ổ cắm", "qty": "10", "unit": "cái", "unitCost": "42.000 đ", "confidence": 0.85}
+                ]
+            }""".trimIndent(),
+        )
+        assertEquals("Công ty Cadivi", r.supplierName)
+        assertEquals(180_000L, r.lines[0].unitCost)
+        assertEquals(42_000L, r.lines[1].unitCost)
+    }
+
+    @Test
+    fun `extracts json object surrounded by prose`() {
+        val r = ok("""Đây là kết quả đọc hóa đơn: {"isSlip":true,"supplierName":"Ngọc Vinh","lines":[{"name":"Ruột 20","qty":"12","unit":"cuộn","unitCost":61440,"confidence":0.9}]} Cảm ơn bạn.""")
+        assertEquals("Ngọc Vinh", r.supplierName)
+        assertEquals(61_440L, r.lines.single().unitCost)
+    }
+
+    @Test
+    fun `parses discountPercent and lineTotal in various formats`() {
+        val r = ok(
+            """{
+                "isSlip": true,
+                "supplierName": "Ngọc Vinh",
+                "lines": [
+                    {"name": "Ruột 20", "qty": "12", "unit": "cuộn", "unitCost": 128000, "discountPercent": 52, "lineTotal": 737280},
+                    {"name": "Tủ điện 2-4 đường", "qty": "4", "unit": "cái", "unitCost": 117000, "discountPercent": "41,5%", "lineTotal": 273780},
+                    {"name": "Ổ cắm", "qty": "2", "unit": "cái", "unitCost": 50000}
+                ]
+            }""".trimIndent(),
+        )
+        assertEquals(52.0, r.lines[0].discountPercent, 1e-6)
+        assertEquals(737_280L, r.lines[0].lineTotal)
+        assertEquals(41.5, r.lines[1].discountPercent, 1e-6)
+        assertEquals(273_780L, r.lines[1].lineTotal)
+        assertEquals(0.0, r.lines[2].discountPercent, 1e-6)
+        assertEquals(null, r.lines[2].lineTotal)
+    }
 }

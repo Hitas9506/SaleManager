@@ -1,5 +1,7 @@
 package com.example.hitasshop.domain.slip
 
+import com.example.hitasshop.domain.DiscountMath
+import com.example.hitasshop.domain.PriceResolver
 import com.example.hitasshop.domain.Quantities
 import com.example.hitasshop.domain.assistant.ProductMatcher
 import com.example.hitasshop.domain.assistant.Scored
@@ -17,6 +19,7 @@ enum class LineIssue {
     UNIT_UNKNOWN,
     QTY_UNREADABLE,
     NO_PRODUCT,
+    COST_MISSING,
 }
 
 data class Resolved(
@@ -37,7 +40,22 @@ data class ReviewLine(
     val qtyBase: Long?,
     val status: LineStatus,
     val issues: Set<LineIssue>,
-)
+    val unitCost: Long? = null,
+    val unitCostText: String = "",
+    val grossUnitCost: Long? = unitCost,
+    val discountPercent: Double = 0.0,
+    val discountText: String = DiscountMath.formatPercent(discountPercent),
+) {
+    val isStockShort: Boolean
+        get() = product != null && qtyBase != null && qtyBase > 0L && product.stockBase < qtyBase
+
+    val shortageBase: Long
+        get() = if (product != null && qtyBase != null && qtyBase > product.stockBase) {
+            qtyBase - maxOf(product.stockBase, 0L)
+        } else {
+            0L
+        }
+}
 
 object SlipMatcher {
     const val CONFIDENT_SCORE = 0.8
@@ -67,16 +85,64 @@ object SlipMatcher {
         return Resolved(unit = unit, unitAssumed = assumed, qtyBase = qtyBase)
     }
 
+    private fun resolvePurchasePricing(line: RawSlipLine): Triple<Long?, Double, Long?> {
+        val qty = line.qtyText.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it > 0.0 }
+        val pct = line.discountPercent.coerceIn(0.0, 100.0)
+        val rawCost = line.unitCost?.takeIf { it > 0L }
+        val rawTotal = line.lineTotal?.takeIf { it > 0L }
+
+        return when {
+            rawCost != null && pct > 0.0 -> {
+                val netFromGross = DiscountMath.applyDiscount(rawCost, pct)
+                if (rawTotal != null && qty != null) {
+                    val expectedTotalIfGross = kotlin.math.round(netFromGross * qty).toLong()
+                    val expectedTotalIfAlreadyNet = kotlin.math.round(rawCost * qty).toLong()
+                    val diffIfGross = kotlin.math.abs(expectedTotalIfGross - rawTotal)
+                    val diffIfAlreadyNet = kotlin.math.abs(expectedTotalIfAlreadyNet - rawTotal)
+                    val tolerance = maxOf(500L, rawTotal / 100L)
+                    if (diffIfAlreadyNet < diffIfGross && diffIfAlreadyNet <= tolerance) {
+                        Triple(DiscountMath.recoverGrossCost(rawCost, pct), pct, rawCost)
+                    } else {
+                        Triple(rawCost, pct, netFromGross)
+                    }
+                } else {
+                    Triple(rawCost, pct, netFromGross)
+                }
+            }
+            rawCost != null -> Triple(rawCost, 0.0, rawCost)
+            rawTotal != null && qty != null -> {
+                val net = kotlin.math.round(rawTotal / qty).toLong().takeIf { it > 0L }
+                val gross = net?.let {
+                    if (pct > 0.0 && pct < 100.0) DiscountMath.recoverGrossCost(it, pct) else it
+                }
+                Triple(gross, pct, net)
+            }
+            else -> Triple(null, pct, null)
+        }
+    }
+
     fun match(
         slip: RawSlip,
         products: List<Product>,
         tier: PriceTier = PriceTier.RETAIL,
+        mode: SlipMode = SlipMode.SALE,
     ): List<ReviewLine> = slip.lines.map { line ->
         val query = line.name.ifBlank { line.text }
         val candidates = ProductMatcher.rank(query, products, limit = 3)
             .filter { it.score >= MIN_CANDIDATE }
 
+        val (scannedGross, scannedPct, scannedNet) = if (mode == SlipMode.PURCHASE) {
+            resolvePurchasePricing(line)
+        } else {
+            Triple(null, 0.0, null)
+        }
+        val validScannedNet = scannedNet?.takeIf { it > 0L }
+
         if (candidates.isEmpty()) {
+            val issues = buildSet {
+                add(LineIssue.NO_PRODUCT)
+                if (mode == SlipMode.PURCHASE && validScannedNet == null) add(LineIssue.COST_MISSING)
+            }
             ReviewLine(
                 rowIndex = line.rowIndex,
                 rawText = line.text,
@@ -87,8 +153,13 @@ object SlipMatcher {
                 product = null,
                 unit = null,
                 qtyBase = null,
+                unitCost = validScannedNet,
+                unitCostText = scannedGross?.toString().orEmpty(),
+                grossUnitCost = scannedGross,
+                discountPercent = scannedPct,
+                discountText = DiscountMath.formatPercent(scannedPct),
                 status = LineStatus.UNMATCHED,
-                issues = setOf(LineIssue.NO_PRODUCT),
+                issues = issues,
             )
         } else {
             val top = candidates[0]
@@ -97,12 +168,33 @@ object SlipMatcher {
                 (second == null || top.score - second.score >= AMBIGUITY_GAP)
 
             val resolved = resolve(top.product, line.unitText, line.qtyText, tier)
+            val fallbackCost = if (mode == SlipMode.PURCHASE && scannedGross == null && validScannedNet == null && resolved.unit != null) {
+                PriceResolver.costPerUnit(top.product, resolved.unit.id)?.takeIf { it > 0L }
+            } else {
+                null
+            }
+            val resolvedNet = when (mode) {
+                SlipMode.SALE -> null
+                SlipMode.PURCHASE -> validScannedNet ?: fallbackCost
+            }
+            val resolvedGross = when (mode) {
+                SlipMode.SALE -> null
+                SlipMode.PURCHASE -> scannedGross ?: fallbackCost
+            }
+            val resolvedPct = if (mode == SlipMode.PURCHASE && (scannedGross != null || validScannedNet != null)) {
+                scannedPct
+            } else {
+                0.0
+            }
+            val needsCostReview = mode == SlipMode.PURCHASE && validScannedNet == null
+
             val issues = buildSet {
                 if (!isProductConfident) add(LineIssue.AMBIGUOUS_PRODUCT)
                 if (line.confidence < MIN_TEXT_CONFIDENCE) add(LineIssue.LOW_TEXT_CONFIDENCE)
                 if (resolved.unitAssumed) add(LineIssue.UNIT_ASSUMED)
                 if (line.unitText.isNotBlank() && resolved.unit == null) add(LineIssue.UNIT_UNKNOWN)
                 if (resolved.qtyBase == null) add(LineIssue.QTY_UNREADABLE)
+                if (needsCostReview) add(LineIssue.COST_MISSING)
             }
             val status = if (issues.isEmpty()) LineStatus.CONFIDENT else LineStatus.NEEDS_REVIEW
             ReviewLine(
@@ -115,6 +207,11 @@ object SlipMatcher {
                 product = top.product,
                 unit = resolved.unit,
                 qtyBase = resolved.qtyBase,
+                unitCost = resolvedNet,
+                unitCostText = resolvedGross?.toString().orEmpty(),
+                grossUnitCost = resolvedGross,
+                discountPercent = resolvedPct,
+                discountText = DiscountMath.formatPercent(resolvedPct),
                 status = status,
                 issues = issues,
             )

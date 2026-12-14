@@ -45,7 +45,6 @@ class ProductQuickAddTest {
         assertEquals(saved.id, savedId)
         assertEquals("Dây thử", saved.name)
         assertEquals(25_000L, PriceResolver.price(saved, "m", PriceTier.RETAIL))
-        assertEquals(25_000L, PriceResolver.price(saved, "m", PriceTier.CONTRACTOR))
-        assertEquals(25_000L, PriceResolver.price(saved, "m", PriceTier.WALK_IN))
+        assertEquals(25_000L, PriceResolver.defaultPrice(saved, "m"))
     }
 }

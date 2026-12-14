@@ -69,4 +69,31 @@ class ProductMatcherTest {
         val other = wire.copy(id = "x", name = "Ổ cắm", category = "Khác", aliases = emptyList())
         assertEquals(listOf("p1"), ProductMatcher.search("dd", listOf(aliased, other)).map { it.id })
     }
+
+    @Test
+    fun `rank matches vietnamese abbreviations and dynamic acronyms without aliases`() {
+        val noAliasWire = wire.copy(id = "p1", name = "Dây điện 2.5", aliases = emptyList())
+        val tape = wire.copy(id = "p4", name = "Băng keo điện", aliases = emptyList())
+        val panel = wire.copy(id = "p5", name = "Tủ điện đôi", aliases = emptyList())
+        val list = listOf(noAliasWire, tape, panel)
+
+        val ddMatch = ProductMatcher.rank("dd 2.5", list).first()
+        assertEquals("p1", ddMatch.product.id)
+        assertTrue(ddMatch.score >= 0.85)
+
+        val bkMatch = ProductMatcher.rank("bk điện", list).first()
+        assertEquals("p4", bkMatch.product.id)
+        assertTrue(bkMatch.score >= 0.8)
+
+        val acroMatch = ProductMatcher.rank("tdd", list).first()
+        assertEquals("p5", acroMatch.product.id)
+        assertTrue(acroMatch.score >= 0.8)
+    }
+
+    @Test
+    fun `numeric spec conflict penalizes mismatched sizes`() {
+        val wire25 = wire.copy(id = "p1", name = "Dây điện 2.5", aliases = emptyList())
+        val ranked = ProductMatcher.rank("dd 1.5", listOf(wire25))
+        assertTrue(ranked.isEmpty() || ranked.first().score < 0.5)
+    }
 }

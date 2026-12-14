@@ -3,11 +3,15 @@ package com.example.hitasshop.ui.components
 import android.content.Context
 import android.graphics.BitmapFactory
 import android.net.Uri
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -18,8 +22,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -72,6 +79,57 @@ fun CategorySwatch(
             color = palette.fg,
             fontSize = (size.value * 0.34f).sp,
             fontWeight = FontWeight.Bold,
+        )
+    }
+}
+
+@Composable
+fun ProductThumbnail(
+    productId: String,
+    name: String,
+    category: String,
+    aliases: List<String> = emptyList(),
+    previewBytes: ByteArray? = null,
+    size: Dp = 54.dp,
+    cornerRadius: Dp = 14.dp,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val version = ProductImageStore.version
+    val bitmap = remember(productId, name, aliases, previewBytes, version) {
+        if (previewBytes != null) {
+            runCatching {
+                BitmapFactory.decodeByteArray(previewBytes, 0, previewBytes.size)?.asImageBitmap()
+            }.getOrNull()
+        } else {
+            ProductImageStore.loadBitmap(context, productId, name, aliases)
+        }
+    }
+
+    val shape = RoundedCornerShape(cornerRadius)
+    if (bitmap != null) {
+        Surface(
+            modifier = modifier.size(size),
+            shape = shape,
+            color = Color.White,
+            border = BorderStroke(0.5.dp, HitasColors.Border),
+        ) {
+            Image(
+                bitmap = bitmap,
+                contentDescription = name,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(shape),
+            )
+        }
+    } else {
+        CategorySwatch(
+            category = category,
+            name = name,
+            size = size,
+            cornerRadius = cornerRadius,
+            modifier = modifier,
         )
     }
 }

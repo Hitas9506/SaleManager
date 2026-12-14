@@ -44,11 +44,19 @@ data class ToolSpec(
 data class ToolCall(
     val name: String,
     val args: JsonObject,
+    val rawModelContent: Any? = null,
 )
 
 sealed interface SourceRef {
     data class ProductRef(val productId: String) : SourceRef
-    data class SummaryRef(val from: LocalDate, val to: LocalDate) : SourceRef
+    data class SummaryRef(
+        val from: LocalDate,
+        val to: LocalDate,
+        val revenue: Long = 0L,
+        val grossProfit: Long = 0L,
+        val invoiceCount: Int = 0,
+        val debtIssued: Long = 0L,
+    ) : SourceRef
     data class PartyRef(val type: PartyType, val partyId: String) : SourceRef
 }
 
@@ -87,7 +95,7 @@ object AssistantTools {
         ),
         ToolSpec(
             name = "top_debts",
-            description = "Xem danh sách công nợ khách hàng hoặc nhà cung cấp có số dư lớn nhất.",
+            description = "Xem danh sách công nợ khách hàng có số dư lớn nhất.",
             params = listOf(
                 ToolParam("party", ParamType.STRING, "Loại đối tượng", enumValues = partyNames),
                 ToolParam("limit", ParamType.INTEGER, "Số dòng tối đa (1..20)", required = false),
@@ -148,17 +156,14 @@ class ToolExecutor(
                                     "prices",
                                     buildJsonArray {
                                         for (unit in p.units) {
-                                            for (tier in PriceTier.entries) {
-                                                val amount = PriceResolver.price(p, unit.id, tier) ?: continue
-                                                add(
-                                                    buildJsonObject {
-                                                        put("unit", unit.name)
-                                                        put("tier", tier.name)
-                                                        put("amount", amount)
-                                                        put("amountText", "${VndFormat.format(amount)}đ")
-                                                    },
-                                                )
-                                            }
+                                            val amount = PriceResolver.defaultPrice(p, unit.id) ?: continue
+                                            add(
+                                                buildJsonObject {
+                                                    put("unit", unit.name)
+                                                    put("amount", amount)
+                                                    put("amountText", "${VndFormat.format(amount)}đ")
+                                                },
+                                            )
                                         }
                                     },
                                 )
@@ -237,7 +242,19 @@ class ToolExecutor(
             put("revenueText", "${VndFormat.format(summary.revenue)}đ")
             put("grossProfitText", "${VndFormat.format(summary.grossProfit)}đ")
         }
-        return ToolResult(json, listOf(SourceRef.SummaryRef(fromDate, toDate)))
+        return ToolResult(
+            json,
+            listOf(
+                SourceRef.SummaryRef(
+                    from = fromDate,
+                    to = toDate,
+                    revenue = summary.revenue,
+                    grossProfit = summary.grossProfit,
+                    invoiceCount = summary.invoiceCount,
+                    debtIssued = summary.debtIssued,
+                ),
+            ),
+        )
     }
 
     private suspend fun topDebts(args: JsonObject): ToolResult {

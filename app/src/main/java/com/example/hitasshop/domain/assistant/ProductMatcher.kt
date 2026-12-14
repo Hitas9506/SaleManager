@@ -18,10 +18,32 @@ data class Scored(
 )
 
 object ProductMatcher {
+    private val ABBREVIATIONS: Map<String, List<String>> = mapOf(
+        "dd" to listOf("day", "dien"),
+        "bk" to listOf("bang", "keo"),
+        "oc" to listOf("o", "cam"),
+        "ct" to listOf("cong", "tac"),
+        "da" to listOf("de", "am"),
+        "bd" to listOf("bong", "den"),
+        "cd" to listOf("cau", "dao"),
+        "td" to listOf("tu", "dien"),
+        "rg" to listOf("ruot", "ga"),
+        "pc" to listOf("phich", "cam"),
+        "bt" to listOf("bang", "tan"),
+        "vn" to listOf("voi", "nuoc"),
+        "kn" to listOf("khoa", "nuoc"),
+        "ms" to listOf("mang", "song"),
+        "cc" to listOf("cau", "chi"),
+        "dc" to listOf("day", "cap"),
+        "on" to listOf("ong", "nuoc"),
+        "cb" to listOf("cb", "aptomat"),
+        "at" to listOf("aptomat"),
+    )
+
     internal fun fold(s: String): String = TextFold.fold(s)
 
-    private fun tokenSet(s: String): Set<String> =
-        fold(s).split(' ').filter { it.isNotEmpty() }.toSet()
+    private fun tokenList(s: String): List<String> =
+        fold(s).split(' ').filter { it.isNotEmpty() }
 
     private fun jaccard(a: Set<String>, b: Set<String>): Double {
         if (a.isEmpty() || b.isEmpty()) return 0.0
@@ -31,15 +53,81 @@ object ProductMatcher {
         return inter.toDouble() / union.toDouble()
     }
 
+    private fun findAcronymMatch(token: String, labelTokens: List<String>): List<String>? {
+        if (token.length !in 2..4 || !token.all { it in 'a'..'z' }) return null
+        if (labelTokens.size < token.length) return null
+        for (start in 0..(labelTokens.size - token.length)) {
+            val matched = (0 until token.length).all { offset ->
+                labelTokens[start + offset].firstOrNull() == token[offset]
+            }
+            if (matched) return labelTokens.subList(start, start + token.length)
+        }
+        return null
+    }
+
+    private fun scoreLabel(queryFolded: String, rawQueryTokens: List<String>, labelRaw: String): Double {
+        val labelFolded = fold(labelRaw)
+        if (labelFolded == queryFolded) return 1.0
+        val labelTokens = labelFolded.split(' ').filter { it.isNotEmpty() }
+        if (labelTokens.isEmpty()) return 0.0
+
+        val qSet = rawQueryTokens.toSet()
+        val lSet = labelTokens.toSet()
+        val rawJaccard = jaccard(qSet, lSet)
+
+        var usedAbbrev = false
+        val expandedTokens = buildList {
+            for (tok in rawQueryTokens) {
+                val dictExp = if (tok !in lSet) ABBREVIATIONS[tok] else null
+                if (dictExp != null && dictExp.any { it in lSet }) {
+                    addAll(dictExp)
+                    usedAbbrev = true
+                } else {
+                    val acro = if (tok !in lSet) findAcronymMatch(tok, labelTokens) else null
+                    if (acro != null) {
+                        addAll(acro)
+                        usedAbbrev = true
+                    } else {
+                        add(tok)
+                    }
+                }
+            }
+        }
+
+        val expandedScore = when {
+            usedAbbrev -> {
+                val expSet = expandedTokens.toSet()
+                jaccard(expSet, lSet) * 0.92
+            }
+            rawQueryTokens.any { tok -> tok.any(Char::isDigit) } &&
+                lSet.size >= rawQueryTokens.size + 2 &&
+                rawQueryTokens.all { qt ->
+                    qt in lSet || (qt.length >= 3 && lSet.any { lt -> lt.startsWith(qt) || qt.startsWith(lt) })
+                } -> maxOf(rawJaccard, 0.85)
+            else -> 0.0
+        }
+
+        var score = maxOf(rawJaccard, expandedScore)
+        if (score > 0.0) {
+            val qNums = rawQueryTokens.filter { it.any(Char::isDigit) }.toSet()
+            val lNums = labelTokens.filter { it.any(Char::isDigit) }.toSet()
+            if (qNums.isNotEmpty() && lNums.isNotEmpty() && qNums.none { it in lNums }) {
+                score *= 0.35
+            }
+        }
+        return score
+    }
+
     fun rank(query: String, products: List<Product>, limit: Int = 3): List<Scored> {
         if (limit <= 0) return emptyList()
-        val qTokens = tokenSet(query)
+        val queryFolded = fold(query)
+        val qTokens = queryFolded.split(' ').filter { it.isNotEmpty() }
         if (qTokens.isEmpty()) return emptyList()
 
         return products
             .mapNotNull { product ->
                 val labels = listOf(product.name) + product.aliases
-                val best = labels.maxOfOrNull { jaccard(qTokens, tokenSet(it)) } ?: 0.0
+                val best = labels.maxOfOrNull { scoreLabel(queryFolded, qTokens, it) } ?: 0.0
                 if (best > 0.0) Scored(product, best) else null
             }
             .sortedWith(compareByDescending<Scored> { it.score }.thenBy { fold(it.product.name) })
@@ -49,7 +137,7 @@ object ProductMatcher {
     fun search(query: String, products: List<Product>, limit: Int = 5): List<Product> {
         val foldedQuery = fold(query)
         if (foldedQuery.isEmpty() || limit <= 0) return emptyList()
-        val tokens = foldedQuery.split(' ').filter { it.isNotEmpty() }
+        val tokens = tokenList(foldedQuery)
         if (tokens.isEmpty()) return emptyList()
 
         return products
@@ -61,7 +149,9 @@ object ProductMatcher {
                     addAll(product.specs.values)
                     addAll(product.supplierCodes.values)
                 }.joinToString(" ") { fold(it) }
-                val score = tokens.count { haystack.contains(it) }
+                val score = tokens.count { tok ->
+                    haystack.contains(tok) || (ABBREVIATIONS[tok]?.all { haystack.contains(it) } == true)
+                }
                 if (score > 0) product to score else null
             }
             .sortedWith(compareByDescending<Pair<Product, Int>> { it.second }.thenBy { fold(it.first.name) })

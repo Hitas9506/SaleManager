@@ -34,7 +34,6 @@ import androidx.lifecycle.ViewModel
 import com.example.hitasshop.domain.model.Customer
 import com.example.hitasshop.domain.model.PriceTier
 import com.example.hitasshop.domain.repo.CustomerRepository
-import com.example.hitasshop.ui.components.FilterChip
 import com.example.hitasshop.ui.components.HitasCard
 import com.example.hitasshop.ui.components.HitasPrimaryButton
 import com.example.hitasshop.ui.theme.HitasColors
@@ -62,7 +61,6 @@ fun CustomerEditScreen(
 ) {
     var name by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("") }
-    var tier by remember { mutableStateOf(PriceTier.RETAIL) }
     val scope = rememberCoroutineScope()
 
     Column(
@@ -110,26 +108,13 @@ fun CustomerEditScreen(
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(
-                            PriceTier.RETAIL to "Lẻ",
-                            PriceTier.CONTRACTOR to "Thợ",
-                            PriceTier.WALK_IN to "Vãng lai",
-                        ).forEach { (t, label) ->
-                            FilterChip(
-                                text = label,
-                                selected = tier == t,
-                                onClick = { tier = t },
-                            )
-                        }
-                    }
                 }
             }
 
             HitasPrimaryButton(
                 text = "Lưu",
                 enabled = name.isNotBlank(),
-                onClick = { scope.launch { if (viewModel.save(name, phone, tier)) onSaved() } },
+                onClick = { scope.launch { if (viewModel.save(name, phone, PriceTier.RETAIL)) onSaved() } },
             )
         }
     }

@@ -189,7 +189,7 @@ internal object Mappers {
         id = id,
         number = data.str("number", id),
         customerId = data["customerId"] as? String,
-        customerName = data.str("customerName", "Khách vãng lai"),
+        customerName = data.str("customerName", "Khách lẻ"),
         tier = enumOr(data["tier"] as? String, PriceTier.RETAIL),
         lines = data.mapList("lines").map {
             SaleLine(

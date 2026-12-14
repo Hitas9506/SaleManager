@@ -44,16 +44,22 @@ class FirebaseAiModelGateway(
             systemInstruction = content { text(system) },
             tools = modelTools,
         )
-        val contents = history.map { it.toContent() }
+        val contents: List<Content> = history.map { it.toContent() }
         val response = withTimeout(AssistantConfig.REQUEST_TIMEOUT_MS) {
-            model.generateContent(*contents.toTypedArray())
+            model.generateContent(contents)
         }
         val calls = response.functionCalls
+        android.util.Log.d("HitasAI", "FirebaseAiModelGateway.generate ok (model=$modelName, calls=${calls.size}, textLen=${response.text?.length ?: 0})")
         if (calls.isNotEmpty()) {
+            val modelContent = response.candidates.firstOrNull()?.content
             Result.success(
                 ModelReply.Calls(
-                    calls.map { call ->
-                        ToolCall(call.name, JsonObject(call.args))
+                    calls.mapIndexed { idx, call ->
+                        ToolCall(
+                            name = call.name,
+                            args = JsonObject(call.args),
+                            rawModelContent = if (idx == 0) modelContent else null,
+                        )
                     },
                 ),
             )
@@ -61,10 +67,12 @@ class FirebaseAiModelGateway(
             Result.success(ModelReply.Text(response.text.orEmpty()))
         }
     } catch (tce: TimeoutCancellationException) {
+        android.util.Log.e("HitasAI", "FirebaseAiModelGateway.generate timeout (model=$modelName)", tce)
         Result.failure(ModelException(AssistantFailure.Timeout, tce))
     } catch (ce: CancellationException) {
         throw ce
     } catch (e: Exception) {
+        android.util.Log.e("HitasAI", "FirebaseAiModelGateway.generate failed (model=$modelName)", e)
         Result.failure(ModelException(FailureMapper.map(e), e))
     }
 
@@ -86,6 +94,8 @@ class FirebaseAiModelGateway(
     }
 
     private fun ModelMessage.toContent(): Content {
+        val preserved = parts.firstNotNullOfOrNull { (it as? ModelPart.FunctionCall)?.rawModelContent as? Content }
+        if (preserved != null) return preserved
         val modelParts = this.parts
         return content(
             role = if (role == Role.USER) "user" else "model",

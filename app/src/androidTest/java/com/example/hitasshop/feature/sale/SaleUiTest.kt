@@ -80,12 +80,4 @@ class SaleUiTest {
         lines = 3
         rule.onNodeWithTag("cart_bar").assertTextContains("3 dòng · 305.000đ")
     }
-
-    @Test
-    fun tierSegmentedSelectsTier() {
-        var sel = PriceTier.RETAIL
-        rule.setContent { TierSegmented(sel) { sel = it } }
-        rule.onNodeWithTag("tier_CONTRACTOR").performClick()
-        assertEquals(PriceTier.CONTRACTOR, sel)
-    }
 }

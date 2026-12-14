@@ -7,11 +7,16 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 
 interface SlipExtractor {
-    suspend fun extract(jpeg: ByteArray): Result<String>
+    suspend fun extract(jpeg: ByteArray, mode: SlipMode = SlipMode.SALE): Result<String>
 }
 
 sealed interface ScanOutcome {
-    data class Ready(val lines: List<ReviewLine>, val customerName: String) : ScanOutcome
+    data class Ready(
+        val lines: List<ReviewLine>,
+        val customerName: String,
+        val supplierName: String = "",
+        val mode: SlipMode = SlipMode.SALE,
+    ) : ScanOutcome
     data class BadImage(val issue: QualityIssue) : ScanOutcome
     data object NotASlip : ScanOutcome
     data object QuotaExceeded : ScanOutcome
@@ -24,7 +29,11 @@ class SlipScanner(
     private val quota: DailyQuota,
     private val quality: (ByteArray) -> QualityReport,
 ) {
-    suspend fun scan(jpeg: ByteArray, tier: PriceTier = PriceTier.RETAIL): ScanOutcome {
+    suspend fun scan(
+        jpeg: ByteArray,
+        tier: PriceTier = PriceTier.RETAIL,
+        mode: SlipMode = SlipMode.SALE,
+    ): ScanOutcome {
         val report = quality(jpeg)
         if (!report.ok) {
             return ScanOutcome.BadImage(report.issue ?: QualityIssue.TOO_SMALL)
@@ -34,7 +43,7 @@ class SlipScanner(
         }
 
         return try {
-            val firstExtract = extractor.extract(jpeg)
+            val firstExtract = extractor.extract(jpeg, mode)
             val err1 = firstExtract.exceptionOrNull()
             if (err1 != null) {
                 if (err1 is CancellationException) throw err1
@@ -45,7 +54,7 @@ class SlipScanner(
             val slip = if (parsedFirst.isSuccess) {
                 parsedFirst.getOrThrow()
             } else {
-                val secondExtract = extractor.extract(jpeg)
+                val secondExtract = extractor.extract(jpeg, mode)
                 val err2 = secondExtract.exceptionOrNull()
                 if (err2 != null) {
                     if (err2 is CancellationException) throw err2
@@ -61,8 +70,13 @@ class SlipScanner(
             }
 
             val catalog = products.observeAll().first()
-            val reviewLines = SlipMatcher.match(slip, catalog, tier)
-            ScanOutcome.Ready(lines = reviewLines, customerName = slip.customerName)
+            val reviewLines = SlipMatcher.match(slip, catalog, tier, mode)
+            ScanOutcome.Ready(
+                lines = reviewLines,
+                customerName = slip.customerName,
+                supplierName = slip.supplierName,
+                mode = mode,
+            )
         } catch (ce: CancellationException) {
             throw ce
         } catch (t: Throwable) {

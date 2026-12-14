@@ -7,18 +7,41 @@ import com.example.hitasshop.domain.model.PartyType
 import com.example.hitasshop.domain.repo.CustomerRepository
 import com.example.hitasshop.domain.repo.ProductRepository
 import com.example.hitasshop.domain.repo.SupplierRepository
+import java.time.format.DateTimeFormatter
+
+sealed interface AssistantLink {
+    data object Overview : AssistantLink
+    data object Stock : AssistantLink
+    data object Debts : AssistantLink
+    data object Purchase : AssistantLink
+    data class ProductDetail(val productId: String) : AssistantLink
+    data class CustomerDetail(val customerId: String) : AssistantLink
+}
+
+data class RevenueCardData(
+    val periodLabel: String,
+    val revenue: Long,
+    val grossProfit: Long,
+    val invoiceCount: Int,
+    val debtIssued: Long,
+)
 
 data class SourceCard(
     val title: String,
     val subtitle: String,
     val productId: String? = null,
+    val link: AssistantLink? = null,
+    val linkLabel: String = "",
+    val revenueData: RevenueCardData? = null,
 )
 
 class SourceCardMapper(
     private val products: ProductRepository,
     private val customers: CustomerRepository,
-    private val suppliers: SupplierRepository,
+    @Suppress("UNUSED_PARAMETER") private val suppliers: SupplierRepository,
 ) {
+    private val dateFmt = DateTimeFormatter.ofPattern("dd/MM/yyyy")
+
     suspend fun map(ref: SourceRef): SourceCard? = when (ref) {
         is SourceRef.ProductRef -> {
             val product = products.get(ref.productId) ?: return null
@@ -26,30 +49,43 @@ class SourceCardMapper(
                 title = product.name,
                 subtitle = "Tồn: ${Quantities.format(product.stockBase, product.units)}",
                 productId = product.id,
+                link = AssistantLink.ProductDetail(product.id),
+                linkLabel = "Xem sản phẩm",
             )
         }
-        is SourceRef.SummaryRef -> SourceCard(
-            title = "Doanh thu ${ref.from} đến ${ref.to}",
-            subtitle = "",
-            productId = null,
-        )
+        is SourceRef.SummaryRef -> {
+            val periodLabel = if (ref.from == ref.to) {
+                "Doanh thu ${dateFmt.format(ref.from)}"
+            } else {
+                "Doanh thu ${dateFmt.format(ref.from)} - ${dateFmt.format(ref.to)}"
+            }
+            SourceCard(
+                title = periodLabel,
+                subtitle = "${VndFormat.format(ref.revenue)} đ · ${ref.invoiceCount} hóa đơn",
+                productId = null,
+                link = AssistantLink.Overview,
+                linkLabel = "Xem trang doanh thu",
+                revenueData = RevenueCardData(
+                    periodLabel = periodLabel,
+                    revenue = ref.revenue,
+                    grossProfit = ref.grossProfit,
+                    invoiceCount = ref.invoiceCount,
+                    debtIssued = ref.debtIssued,
+                ),
+            )
+        }
         is SourceRef.PartyRef -> when (ref.type) {
             PartyType.CUSTOMER -> {
                 val c = customers.getCustomer(ref.partyId) ?: return null
                 SourceCard(
                     title = c.name,
-                    subtitle = "Còn nợ: ${VndFormat.format(c.balance)}đ",
+                    subtitle = "Còn nợ: ${VndFormat.format(c.balance)} đ",
                     productId = null,
+                    link = AssistantLink.CustomerDetail(c.id),
+                    linkLabel = "Xem công nợ",
                 )
             }
-            PartyType.SUPPLIER -> {
-                val s = suppliers.getSupplier(ref.partyId) ?: return null
-                SourceCard(
-                    title = s.name,
-                    subtitle = "Còn nợ: ${VndFormat.format(s.balance)}đ",
-                    productId = null,
-                )
-            }
+            PartyType.SUPPLIER -> null
         }
     }
 }

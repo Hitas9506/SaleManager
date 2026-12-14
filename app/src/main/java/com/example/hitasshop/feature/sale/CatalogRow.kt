@@ -1,6 +1,8 @@
 package com.example.hitasshop.feature.sale
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -17,9 +19,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -39,6 +45,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.hitasshop.ui.components.FilterChip
 import com.example.hitasshop.ui.components.HitasCard
+import com.example.hitasshop.ui.components.ProductThumbnail
 import com.example.hitasshop.ui.components.StatusDot
 import com.example.hitasshop.ui.theme.HitasColors
 import com.example.hitasshop.ui.theme.TabularNumberStyle
@@ -50,22 +57,60 @@ fun CatalogRow(
     onStep: (Int) -> Unit,
     onQtyText: (String) -> Unit,
     onUnit: (String) -> Unit,
+    selected: Boolean = false,
+    selectionMode: Boolean = false,
+    onLongClick: (() -> Unit)? = null,
 ) {
     val id = item.product.id
     var showQtyDialog by remember { mutableStateOf(false) }
     var qtyDraft by remember(item.cartCount) { mutableStateOf(item.cartCount ?: "") }
 
     HitasCard(
+        selected = selected,
         onClick = onTap,
+        onLongClick = onLongClick,
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
         modifier = Modifier.testTag("row_$id"),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(modifier = Modifier.weight(1f).padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            if (selectionMode) {
+                Box(
+                    modifier = Modifier
+                        .size(24.dp)
+                        .clip(CircleShape)
+                        .background(if (selected) HitasColors.Accent else androidx.compose.ui.graphics.Color.Transparent)
+                        .border(
+                            width = 1.5.dp,
+                            color = if (selected) HitasColors.Accent else HitasColors.Border,
+                            shape = CircleShape,
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (selected) {
+                        Icon(
+                            imageVector = Icons.Default.Check,
+                            contentDescription = "Đã chọn",
+                            tint = HitasColors.OnAccent,
+                            modifier = Modifier.size(15.dp),
+                        )
+                    }
+                }
+            }
+
+            ProductThumbnail(
+                productId = item.product.id,
+                name = item.product.name,
+                category = item.product.category,
+                aliases = item.product.aliases,
+                size = 54.dp,
+                cornerRadius = 14.dp,
+            )
+
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(
                     text = item.product.name,
                     style = MaterialTheme.typography.titleMedium,

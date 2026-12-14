@@ -2,6 +2,7 @@ package com.example.hitasshop.feature.purchase
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.hitasshop.domain.DiscountMath
 import com.example.hitasshop.domain.InvoiceNumber
 import com.example.hitasshop.domain.LineMath
 import com.example.hitasshop.domain.PartyMatcher
@@ -52,6 +53,9 @@ data class PurchaseUiLine(
     val unitCost: Long,
     val lineTotal: Long,
     val needsCost: Boolean = unitCost <= 0L,
+    val grossUnitCost: Long = unitCost,
+    val discountPercent: Double = 0.0,
+    val discountText: String = DiscountMath.formatPercent(discountPercent),
 )
 
 data class PurchaseUiState(
@@ -91,20 +95,163 @@ class PurchaseViewModel @Inject constructor(
     private var paidManuallyEdited = false
     private var pendingNumber: String? = null
     private var submitting = false
+    private val pendingDraftLines = mutableListOf<PurchaseDraftLine>()
+    private var pendingSupplierName: String = ""
 
     init {
         viewModelScope.launch {
             products.observeAll().collect { list ->
                 productMap = list.associateBy { it.id }
+                flushPendingDrafts()
                 _state.update { recalc(it.copy(products = list.sortedBy { p -> p.name.lowercase() })) }
             }
         }
         viewModelScope.launch {
             suppliers.observeSuppliers().collect { list ->
                 supplierMap = list.associateBy { it.id }
-                _state.update { recalc(it.copy(suppliers = list.sortedBy { s -> s.name.lowercase() })) }
+                val matchedSupplierId = resolvePendingSupplierId()
+                _state.update { s ->
+                    val nextSupId = s.selectedSupplierId ?: matchedSupplierId
+                    recalc(s.copy(suppliers = list.sortedBy { sup -> sup.name.lowercase() }, selectedSupplierId = nextSupId))
+                }
             }
         }
+    }
+
+    private fun resolveDraftLine(d: PurchaseDraftLine): PurchaseUiLine? {
+        val product = productMap[d.productId] ?: return null
+        val unit = product.units.find { it.id == d.unitId } ?: return null
+        val gross = d.grossUnitCost.takeIf { it > 0L }
+            ?: d.unitCost.takeIf { it > 0L }
+            ?: PriceResolver.costPerUnit(product, unit.id)
+            ?: 0L
+        val pct = d.discountPercent.coerceIn(0.0, 100.0)
+        val net = if (pct > 0.0) {
+            DiscountMath.applyDiscount(gross, pct)
+        } else {
+            d.unitCost.takeIf { it > 0L } ?: gross
+        }
+        return PurchaseUiLine(
+            productId = product.id,
+            productName = product.name,
+            unitId = unit.id,
+            unitName = unit.name,
+            factor = unit.factor,
+            qtyBase = d.qtyBase,
+            unitCost = net,
+            lineTotal = LineMath.lineTotal(net, d.qtyBase, unit.factor),
+            needsCost = net <= 0L,
+            grossUnitCost = gross,
+            discountPercent = pct,
+            discountText = DiscountMath.formatPercent(pct),
+        )
+    }
+
+    fun loadLines(draftLines: List<PurchaseDraftLine>, supplierName: String = "") {
+        if (draftLines.isEmpty() && supplierName.isBlank()) return
+        if (supplierName.isNotBlank()) {
+            pendingSupplierName = supplierName.trim()
+        }
+        val unresolved = mutableListOf<PurchaseDraftLine>()
+        val resolvedToAdd = mutableListOf<PurchaseUiLine>()
+        draftLines.forEach { d ->
+            val uiLine = resolveDraftLine(d)
+            if (uiLine != null) {
+                resolvedToAdd += uiLine
+            } else {
+                unresolved += d
+            }
+        }
+        if (unresolved.isNotEmpty()) {
+            pendingDraftLines += unresolved
+        }
+        val matchedSupId = resolvePendingSupplierId()
+        _state.update { s ->
+            val merged = mergeUiLines(s.lines, resolvedToAdd)
+            val nextSupId = s.selectedSupplierId ?: matchedSupId
+            val nextSupQuery = if (nextSupId == null && pendingSupplierName.isNotBlank()) {
+                pendingSupplierName
+            } else {
+                s.supplierQuery
+            }
+            recalc(
+                s.copy(
+                    lines = merged,
+                    selectedSupplierId = nextSupId,
+                    supplierQuery = nextSupQuery,
+                    error = null,
+                ),
+            )
+        }
+    }
+
+    private fun flushPendingDrafts() {
+        if (pendingDraftLines.isEmpty()) return
+        val remaining = mutableListOf<PurchaseDraftLine>()
+        val resolved = mutableListOf<PurchaseUiLine>()
+        pendingDraftLines.forEach { d ->
+            val uiLine = resolveDraftLine(d)
+            if (uiLine != null) {
+                resolved += uiLine
+            } else {
+                remaining += d
+            }
+        }
+        pendingDraftLines.clear()
+        pendingDraftLines.addAll(remaining)
+        if (resolved.isNotEmpty()) {
+            _state.update { s -> recalc(s.copy(lines = mergeUiLines(s.lines, resolved), error = null)) }
+        }
+    }
+
+    private fun resolvePendingSupplierId(): String? {
+        if (pendingSupplierName.isBlank() || supplierMap.isEmpty()) return null
+        val folded = TextFold.fold(pendingSupplierName)
+        if (folded.isEmpty()) return null
+        val exact = supplierMap.values.firstOrNull { TextFold.fold(it.name) == folded }
+        if (exact != null) {
+            pendingSupplierName = ""
+            return exact.id
+        }
+        val matches = PartyMatcher.search(pendingSupplierName, supplierMap.values.toList(), { it.name }, limit = 2)
+        return if (matches.size == 1) {
+            pendingSupplierName = ""
+            matches[0].id
+        } else {
+            null
+        }
+    }
+
+    private fun mergeUiLines(
+        current: List<PurchaseUiLine>,
+        incoming: List<PurchaseUiLine>,
+    ): List<PurchaseUiLine> {
+        if (incoming.isEmpty()) return current
+        val result = current.toMutableList()
+        incoming.forEach { item ->
+            val idx = result.indexOfFirst { it.productId == item.productId && it.unitId == item.unitId }
+            if (idx >= 0) {
+                val existing = result[idx]
+                val nextQty = existing.qtyBase + item.qtyBase
+                val useIncoming = item.unitCost > 0L
+                val nextGross = if (useIncoming) item.grossUnitCost else existing.grossUnitCost
+                val nextPct = if (useIncoming) item.discountPercent else existing.discountPercent
+                val nextDiscountText = if (useIncoming) item.discountText else existing.discountText
+                val nextCost = if (useIncoming) item.unitCost else existing.unitCost
+                result[idx] = existing.copy(
+                    qtyBase = nextQty,
+                    unitCost = nextCost,
+                    lineTotal = LineMath.lineTotal(nextCost, nextQty, existing.factor),
+                    needsCost = nextCost <= 0L,
+                    grossUnitCost = nextGross,
+                    discountPercent = nextPct,
+                    discountText = nextDiscountText,
+                )
+            } else {
+                result += item
+            }
+        }
+        return result
     }
 
     fun selectSupplier(id: String) {
@@ -181,12 +328,34 @@ class PurchaseViewModel @Inject constructor(
         _state.update { s ->
             if (index !in s.lines.indices) return@update s
             val line = s.lines[index]
-            val parsed = (MoneyParser.parse(text) ?: 0L).coerceAtLeast(0L)
+            val gross = (MoneyParser.parse(text) ?: 0L).coerceAtLeast(0L)
+            val net = DiscountMath.applyDiscount(gross, line.discountPercent)
             val nextLines = s.lines.toMutableList().apply {
                 this[index] = line.copy(
-                    unitCost = parsed,
-                    lineTotal = LineMath.lineTotal(parsed, line.qtyBase, line.factor),
-                    needsCost = parsed <= 0L,
+                    grossUnitCost = gross,
+                    unitCost = net,
+                    lineTotal = LineMath.lineTotal(net, line.qtyBase, line.factor),
+                    needsCost = net <= 0L,
+                )
+            }
+            recalc(s.copy(lines = nextLines, error = null))
+        }
+    }
+
+    fun setDiscount(index: Int, text: String) {
+        _state.update { s ->
+            if (index !in s.lines.indices) return@update s
+            val line = s.lines[index]
+            val sanitized = DiscountMath.sanitizePercentInput(text)
+            val pct = DiscountMath.parsePercent(sanitized) ?: 0.0
+            val net = DiscountMath.applyDiscount(line.grossUnitCost, pct)
+            val nextLines = s.lines.toMutableList().apply {
+                this[index] = line.copy(
+                    discountPercent = pct,
+                    discountText = sanitized,
+                    unitCost = net,
+                    lineTotal = LineMath.lineTotal(net, line.qtyBase, line.factor),
+                    needsCost = net <= 0L,
                 )
             }
             recalc(s.copy(lines = nextLines, error = null))
@@ -258,7 +427,14 @@ class PurchaseViewModel @Inject constructor(
         try {
             val s = _state.value
             val supplier = s.selectedSupplierId?.let { supplierMap[it] }
-                ?: return SubmitResult.Failed("Chưa chọn nhà cung cấp").also { setError(it.message) }
+                ?: supplierMap.values.firstOrNull()
+                ?: run {
+                    val fallback = Supplier(id = DEFAULT_SUPPLIER_ID, name = "Nhập kho")
+                    val id = suppliers.upsert(fallback)
+                    val saved = suppliers.getSupplier(id) ?: fallback.copy(id = id)
+                    supplierMap = supplierMap + (saved.id to saved)
+                    saved
+                }
             val number = pendingNumber ?: InvoiceNumber.generate(
                 "NH",
                 clock.instant(),
@@ -375,5 +551,9 @@ class PurchaseViewModel @Inject constructor(
 
     private fun setError(msg: String) {
         _state.update { it.copy(error = msg) }
+    }
+
+    private companion object {
+        const val DEFAULT_SUPPLIER_ID = "default_supplier"
     }
 }

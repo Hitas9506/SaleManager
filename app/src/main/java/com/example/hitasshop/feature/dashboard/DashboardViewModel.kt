@@ -6,8 +6,10 @@ import com.example.hitasshop.domain.DateRange
 import com.example.hitasshop.domain.Report
 import com.example.hitasshop.domain.Summary
 import com.example.hitasshop.domain.model.Product
+import com.example.hitasshop.domain.model.PurchaseInvoice
 import com.example.hitasshop.domain.model.SaleInvoice
 import com.example.hitasshop.domain.repo.ProductRepository
+import com.example.hitasshop.domain.repo.PurchaseRepository
 import com.example.hitasshop.domain.repo.SaleRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -15,6 +17,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
@@ -29,13 +32,26 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import javax.inject.Inject
 
+data class DailyRevenuePoint(
+    val label: String,
+    val revenue: Long,
+)
+
+data class PurchaseSpendSummary(
+    val todayTotal: Long = 0L,
+    val todayCount: Int = 0,
+    val monthTotal: Long = 0L,
+    val monthCount: Int = 0,
+)
+
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class DashboardViewModel @Inject constructor(
     sales: SaleRepository,
     products: ProductRepository,
+    purchases: PurchaseRepository,
     clock: Clock,
-    zone: ZoneId,
+    private val zone: ZoneId,
 ) : ViewModel() {
 
     private val currentDateFlow: Flow<LocalDate> = flow {
@@ -50,6 +66,7 @@ class DashboardViewModel @Inject constructor(
     }.distinctUntilChanged()
 
     private val initialDate = LocalDate.now(clock.withZone(zone))
+    private val shortDateFmt = DateTimeFormatter.ofPattern("dd/MM", Locale("vi", "VN"))
 
     val dateLabel: String = DateTimeFormatter
         .ofPattern("EEEE, dd/MM", Locale("vi", "VN"))
@@ -65,6 +82,22 @@ class DashboardViewModel @Inject constructor(
         .map(Report::summarize)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Summary(0, 0, 0, 0))
 
+    val weeklyRevenue: StateFlow<List<DailyRevenuePoint>> = currentDateFlow.flatMapLatest { endDate ->
+        val startDate = endDate.minusDays(6)
+        val range = DateRange.ofDays(startDate, endDate, zone).getOrThrow()
+        sales.observeSalesBetween(range.from, range.toExclusive).map { invoices ->
+            val byDay = invoices.groupBy { it.createdAt.atZone(zone).toLocalDate() }
+            (0L..6L).map { offset ->
+                val day = startDate.plusDays(offset)
+                val dayTotal = byDay[day].orEmpty().sumOf { it.total }
+                DailyRevenuePoint(
+                    label = shortDateFmt.format(day),
+                    revenue = dayTotal,
+                )
+            }
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     val recentSales: StateFlow<List<SaleInvoice>> = todayInvoices
         .map { list -> list.sortedByDescending { it.createdAt }.take(5) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -78,6 +111,28 @@ class DashboardViewModel @Inject constructor(
         }
         .map(Report::summarize)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Summary(0, 0, 0, 0))
+
+    private val todayPurchases: Flow<List<PurchaseInvoice>> = currentDateFlow.flatMapLatest { date ->
+        val range = DateRange.ofDay(date, zone)
+        purchases.observePurchasesBetween(range.from, range.toExclusive)
+    }
+
+    private val monthPurchases: Flow<List<PurchaseInvoice>> = currentDateFlow
+        .map { YearMonth.from(it) }
+        .distinctUntilChanged()
+        .flatMapLatest { ym ->
+            val range = DateRange.ofMonth(ym, zone)
+            purchases.observePurchasesBetween(range.from, range.toExclusive)
+        }
+
+    val purchaseSpend: StateFlow<PurchaseSpendSummary> = combine(todayPurchases, monthPurchases) { todayList, monthList ->
+        PurchaseSpendSummary(
+            todayTotal = todayList.sumOf { it.total },
+            todayCount = todayList.size,
+            monthTotal = monthList.sumOf { it.total },
+            monthCount = monthList.size,
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PurchaseSpendSummary())
 
     val needsReview: StateFlow<List<Product>> = products.observeAll()
         .map { list -> list.filter { it.stockBase < 0L }.sortedBy { it.name.lowercase() } }

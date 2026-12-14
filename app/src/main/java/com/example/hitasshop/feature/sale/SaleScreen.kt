@@ -69,28 +69,32 @@ fun SaleScreen(
     pendingSaleLines: PendingSaleLines? = null,
     viewModel: SaleViewModel = hiltViewModel(),
 ) {
-    val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner, pendingSaleLines) {
-        pendingSaleLines?.consume()?.let { payload ->
-            viewModel.loadLines(payload.lines, payload.customerName)
-        }
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                pendingSaleLines?.consume()?.let { payload ->
-                    viewModel.loadLines(payload.lines, payload.customerName)
-                }
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-
     val state by viewModel.state.collectAsState()
     val scope = rememberCoroutineScope()
     var cartOpen by remember { mutableStateOf(false) }
     var lastSavedNumber by remember { mutableStateOf<String?>(null) }
     var menuOpen by remember { mutableStateOf(false) }
     var filterOpen by remember { mutableStateOf(false) }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, pendingSaleLines) {
+        fun applyPending() {
+            pendingSaleLines?.consume()?.let { payload ->
+                viewModel.loadLines(payload.lines, payload.customerName)
+                if (payload.lines.isNotEmpty()) {
+                    cartOpen = true
+                }
+            }
+        }
+        applyPending()
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                applyPending()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     val hazeState = LocalHazeState.current
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -242,7 +246,7 @@ fun SaleScreen(
             lineCount = state.lineCount,
             totalText = "${VndFormat.format(state.total)} đ",
             onOpen = { cartOpen = true },
-            subtitle = "Khách ${tierLabel(state.tier).lowercase()}",
+            subtitle = "Chạm để xem giỏ và sửa giá",
             actionLabel = "Thanh toán",
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -267,7 +271,6 @@ fun SaleScreen(
     if (cartOpen) {
         CartSheet(
             state = state,
-            onTierChange = viewModel::setTier,
             onPrice = viewModel::overridePrice,
             onStep = viewModel::step,
             onPaid = viewModel::setPaid,
@@ -275,6 +278,15 @@ fun SaleScreen(
             onSubmit = {
                 scope.launch {
                     val res = viewModel.submit()
+                    if (res is SubmitResult.Saved) {
+                        cartOpen = false
+                        lastSavedNumber = res.number
+                    }
+                }
+            },
+            onSubmitWithDetails = { name, isCredit, prepayment ->
+                scope.launch {
+                    val res = viewModel.submitWithDetails(name, isCredit, prepayment)
                     if (res is SubmitResult.Saved) {
                         cartOpen = false
                         lastSavedNumber = res.number

@@ -8,7 +8,11 @@ class FakeExtractor(private val answers: List<Result<String>>) : SlipExtractor {
     var calls = 0
         private set
 
-    override suspend fun extract(jpeg: ByteArray): Result<String> {
+    var lastMode: SlipMode? = null
+        private set
+
+    override suspend fun extract(jpeg: ByteArray, mode: SlipMode): Result<String> {
+        lastMode = mode
         val index = calls.coerceAtMost((answers.size - 1).coerceAtLeast(0))
         calls++
         return answers[index]

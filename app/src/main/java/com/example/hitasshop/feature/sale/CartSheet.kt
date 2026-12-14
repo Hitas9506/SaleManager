@@ -46,14 +46,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.window.Dialog
 import com.example.hitasshop.domain.SaleOutcome
 import com.example.hitasshop.domain.SaleWarning
 import com.example.hitasshop.domain.VndFormat
-import com.example.hitasshop.domain.model.PriceTier
 import com.example.hitasshop.feature.settings.BankSettingsPrefs
 import com.example.hitasshop.feature.settings.LocalOpenSettings
 import com.example.hitasshop.ui.components.ActionTone
 import com.example.hitasshop.ui.components.ConfirmActionDialog
+import com.example.hitasshop.ui.components.CreditSaleDialog
 import com.example.hitasshop.ui.components.HitasAlertBanner
 import com.example.hitasshop.ui.components.HitasCard
 import com.example.hitasshop.ui.components.HitasPrimaryButton
@@ -72,13 +76,13 @@ import java.math.BigDecimal
 @Composable
 fun CartSheet(
     state: SaleUiState,
-    onTierChange: (PriceTier) -> Unit = {},
     onPrice: (Int, Long?) -> Unit,
     onStep: (Int, Int) -> Unit,
     onPaid: (String) -> Unit,
     onCredit: (Boolean) -> Unit,
     onSubmit: () -> Unit,
     onClose: () -> Unit,
+    onSubmitWithDetails: ((customerName: String, isCredit: Boolean, prepayment: Long?) -> Unit)? = null,
     onOpenSettings: () -> Unit = LocalOpenSettings.current,
     onRemoveLine: (Int) -> Unit = {},
     onRestoreLine: (SaleUiLine) -> Unit = {},
@@ -90,6 +94,10 @@ fun CartSheet(
     var overrideText by remember { mutableStateOf("") }
     var showPaymentDialog by remember { mutableStateOf(false) }
     var showTransferQr by remember { mutableStateOf(false) }
+    var showCreditDialog by remember { mutableStateOf(false) }
+    var customerNameInput by remember(state.selectedCustomerId) {
+        mutableStateOf(state.customers.find { it.id == state.selectedCustomerId }?.name.orEmpty())
+    }
     var confirmDeleteLine by remember { mutableStateOf<Pair<Int, SaleUiLine>?>(null) }
 
     val belowCostIds = (state.preview as? SaleOutcome.Ok)
@@ -120,15 +128,6 @@ fun CartSheet(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = "Loại khách hàng",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = HitasColors.InkMuted,
-                )
-                TierSegmented(selected = state.tier, onSelect = onTierChange)
-            }
 
             LazyColumn(
                 modifier = Modifier
@@ -206,14 +205,6 @@ fun CartSheet(
                                 )
                             }
                         }
-                        if (line.isOverridden) {
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                text = "Đã sửa giá · Niêm yết ${VndFormat.format(line.listPrice)}đ",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = HitasColors.InkMuted,
-                            )
-                        }
                         if (belowCost) {
                             Spacer(Modifier.height(6.dp))
                             Surface(
@@ -242,6 +233,16 @@ fun CartSheet(
                 color = HitasColors.Ink,
             )
 
+            OutlinedTextField(
+                value = customerNameInput,
+                onValueChange = { customerNameInput = it },
+                label = { Text("Tên khách hàng") },
+                placeholder = { Text("Khách lẻ (mặc định nếu để trống)", color = HitasColors.InkMuted) },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth(),
+            )
+
             HitasSnackbarHost(hostState = snackbarHostState)
 
             if (state.preview is SaleOutcome.Rejected) {
@@ -265,13 +266,31 @@ fun CartSheet(
             total = state.total,
             onCashConfirm = {
                 showPaymentDialog = false
-                onSubmit()
+                onSubmitWithDetails?.invoke(customerNameInput, false, null) ?: onSubmit()
             },
             onTransferClick = {
                 showPaymentDialog = false
                 showTransferQr = true
             },
+            onCreditClick = {
+                showPaymentDialog = false
+                showCreditDialog = true
+            },
             onDismiss = { showPaymentDialog = false },
+        )
+    }
+
+    if (showCreditDialog) {
+        CreditSaleDialog(
+            total = state.total,
+            initialCustomerName = customerNameInput,
+            customers = state.customers,
+            onConfirm = { finalName, prepayment ->
+                showCreditDialog = false
+                customerNameInput = finalName
+                onSubmitWithDetails?.invoke(finalName, true, prepayment) ?: onSubmit()
+            },
+            onDismiss = { showCreditDialog = false },
         )
     }
 
@@ -288,7 +307,7 @@ fun CartSheet(
             },
             onConfirmPaid = {
                 showTransferQr = false
-                onSubmit()
+                onSubmitWithDetails?.invoke(customerNameInput, false, null) ?: onSubmit()
             },
             onDismiss = { showTransferQr = false },
         )
@@ -316,37 +335,122 @@ fun CartSheet(
     }
 
     editingPriceIndex?.let { idx ->
-        AlertDialog(
-            onDismissRequest = { editingPriceIndex = null },
-            containerColor = HitasColors.Surface,
-            title = { Text("Điều chỉnh giá", color = HitasColors.Ink) },
-            text = {
-                OutlinedTextField(
-                    value = overrideText,
-                    onValueChange = { overrideText = it.filter(Char::isDigit) },
-                    label = { Text("Đơn giá mới (đ)") },
-                    visualTransformation = VndVisualTransformation,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    val parsed = overrideText.trim().replace(".", "").replace(",", "").toLongOrNull()
-                    if (parsed != null && parsed >= 0L) {
-                        onPrice(idx, parsed)
+        val line = state.lines.getOrNull(idx)
+        val parsed = overrideText.trim().toLongOrNull()
+        val priceError = when {
+            overrideText.isBlank() -> "Nhập đơn giá bán"
+            parsed == null || parsed <= 0L -> "Đơn giá phải lớn hơn 0"
+            else -> null
+        }
+        Dialog(onDismissRequest = { editingPriceIndex = null }) {
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = HitasColors.Surface,
+                border = BorderStroke(0.5.dp, HitasColors.Border),
+                shadowElevation = 6.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 360.dp),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(
+                        text = "Điều chỉnh giá bán",
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontWeight = FontWeight.Bold,
+                            color = HitasColors.Ink,
+                        ),
+                    )
+                    if (line != null) {
+                        Text(
+                            text = line.productName,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = HitasColors.InkMuted,
+                        )
                     }
-                    editingPriceIndex = null
-                }) { Text("Áp dụng", color = HitasColors.Accent, fontWeight = FontWeight.SemiBold) }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    onPrice(idx, null)
-                    editingPriceIndex = null
-                }) { Text("Về giá niêm yết", color = HitasColors.InkMuted) }
-            },
-        )
+                    Spacer(Modifier.height(2.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = "Đơn giá mới (đ)",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = HitasColors.Ink,
+                        )
+                        OutlinedTextField(
+                            value = overrideText,
+                            onValueChange = { overrideText = it.filter(Char::isDigit) },
+                            placeholder = { Text("250.000", color = HitasColors.InkMuted) },
+                            isError = priceError != null,
+                            supportingText = priceError?.let { msg ->
+                                { Text(msg, color = HitasColors.Danger) }
+                            },
+                            visualTransformation = VndVisualTransformation,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Surface(
+                            onClick = {
+                                onPrice(idx, null)
+                                editingPriceIndex = null
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                            color = HitasColors.SurfaceMuted,
+                            border = BorderStroke(0.5.dp, HitasColors.Border),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(46.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = "Về giá gốc",
+                                    style = MaterialTheme.typography.labelLarge.copy(color = HitasColors.Ink),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            }
+                        }
+                        Surface(
+                            onClick = {
+                                if (parsed != null && parsed > 0L) {
+                                    onPrice(idx, parsed)
+                                    editingPriceIndex = null
+                                }
+                            },
+                            enabled = priceError == null,
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (priceError == null) HitasColors.Ink else HitasColors.SurfaceSubtle,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(46.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = "Áp dụng",
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        color = if (priceError == null) HitasColors.OnAccent else HitasColors.InkMuted,
+                                        fontWeight = FontWeight.SemiBold,
+                                    ),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

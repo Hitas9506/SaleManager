@@ -6,7 +6,10 @@ import com.example.hitasshop.domain.model.SaleInvoice
 import com.example.hitasshop.domain.model.UnitDef
 
 object InvoiceText {
+    const val STORE_NAME = "Cửa hàng phụ kiện Thái Tuấn"
+
     fun lines(invoice: SaleInvoice, units: Map<String, List<UnitDef>>): List<String> = buildList {
+        add(STORE_NAME)
         add("HÓA ĐƠN ${invoice.number}")
         add("Khách: ${invoice.customerName}")
         add("---")

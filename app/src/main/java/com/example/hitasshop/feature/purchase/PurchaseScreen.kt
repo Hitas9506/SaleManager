@@ -26,6 +26,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -41,6 +43,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -49,6 +52,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -56,11 +60,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.hitasshop.domain.Quantities
 import com.example.hitasshop.domain.VndFormat
 import com.example.hitasshop.domain.catalog.StockFilter
 import com.example.hitasshop.feature.sale.CartBar
 import com.example.hitasshop.feature.sale.CatalogRow
+import com.example.hitasshop.feature.slip.PendingPurchaseLines
 import com.example.hitasshop.ui.components.ActionTone
 import com.example.hitasshop.ui.components.ActiveFilterStrip
 import com.example.hitasshop.ui.components.CatalogFilterSheet
@@ -68,15 +76,18 @@ import com.example.hitasshop.ui.components.ConfirmActionDialog
 import com.example.hitasshop.ui.components.FilterActionButton
 import com.example.hitasshop.ui.components.GlassCircleButton
 import com.example.hitasshop.ui.components.GlassPillButton
+import com.example.hitasshop.ui.components.GlassSurface
 import com.example.hitasshop.ui.components.HitasAlertBanner
 import com.example.hitasshop.ui.components.HitasCard
 import com.example.hitasshop.ui.components.HitasPrimaryButton
 import com.example.hitasshop.ui.components.HitasSnackbarHost
+import com.example.hitasshop.ui.components.OutlinedPillButton
 import com.example.hitasshop.ui.components.SearchField
 import com.example.hitasshop.ui.components.SwipeDeleteRow
 import com.example.hitasshop.ui.components.VndVisualTransformation
 import com.example.hitasshop.ui.components.liquidGlassBackdrop
 import com.example.hitasshop.ui.components.showUndoSnackbar
+import com.example.hitasshop.ui.theme.GlassTokens
 import com.example.hitasshop.ui.theme.HitasColors
 import com.example.hitasshop.ui.theme.TabularNumberStyle
 import kotlinx.coroutines.launch
@@ -88,17 +99,39 @@ fun PurchaseScreen(
     onAddSupplier: () -> Unit,
     onSaved: (String) -> Unit,
     onBack: () -> Unit = {},
+    onOpenScan: (() -> Unit)? = null,
+    pendingPurchaseLines: PendingPurchaseLines? = null,
     viewModel: PurchaseViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsState()
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
-    var showSupplierSheet by remember { mutableStateOf(false) }
+    val lifecycleOwner = LocalLifecycleOwner.current
     var showCartSheet by remember { mutableStateOf(false) }
+
+    DisposableEffect(lifecycleOwner, pendingPurchaseLines) {
+        fun applyPending() {
+            pendingPurchaseLines?.consume()?.let { payload ->
+                viewModel.loadLines(payload.lines, payload.supplierName)
+                if (payload.lines.isNotEmpty()) {
+                    showCartSheet = true
+                }
+            }
+        }
+        applyPending()
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                applyPending()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     var filterOpen by remember { mutableStateOf(false) }
     var confirmSubmitPurchase by remember { mutableStateOf(false) }
     var confirmDeleteLineIdx by remember { mutableStateOf<Pair<Int, String>?>(null) }
-    val selectedSup = state.suppliers.find { it.id == state.selectedSupplierId }
+    var selectedIds by remember { mutableStateOf(emptySet<String>()) }
+    val inSelectionMode = selectedIds.isNotEmpty()
     val activeFilters = listOfNotNull(state.category)
 
     Box(
@@ -112,27 +145,72 @@ fun PurchaseScreen(
                 .fillMaxSize()
                 .statusBarsPadding(),
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                GlassCircleButton(onClick = onBack)
-                Text(
-                    text = "Nhập hàng",
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = HitasColors.Ink,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                GlassPillButton(
-                    text = selectedSup?.name ?: "Chọn NCC",
-                    onClick = { showSupplierSheet = true },
-                    textColor = if (selectedSup == null) HitasColors.Accent else HitasColors.Ink,
-                )
+            if (inSelectionMode) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        GlassCircleButton(
+                            onClick = { selectedIds = emptySet() },
+                            icon = Icons.Default.Close,
+                            contentDescription = "Hủy chọn",
+                        )
+                        Text(
+                            text = "Đã chọn ${selectedIds.size}",
+                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                            color = HitasColors.Ink,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    val allSelected = state.catalog.isNotEmpty() && state.catalog.all { it.product.id in selectedIds }
+                    TextButton(
+                        onClick = {
+                            selectedIds = if (allSelected) emptySet() else state.catalog.map { it.product.id }.toSet()
+                        },
+                    ) {
+                        Text(
+                            text = if (allSelected) "Bỏ chọn" else "Chọn tất cả",
+                            color = HitasColors.Accent,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
+                }
+            } else {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    GlassCircleButton(onClick = onBack)
+                    Text(
+                        text = "Nhập hàng",
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = HitasColors.Ink,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (onOpenScan != null) {
+                        GlassPillButton(
+                            text = "Quét hóa đơn",
+                            onClick = onOpenScan,
+                            textColor = HitasColors.Accent,
+                        )
+                    }
+                }
             }
 
             Row(
@@ -174,15 +252,27 @@ fun PurchaseScreen(
 
             LazyColumn(
                 modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 104.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = if (inSelectionMode) 128.dp else 104.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 items(state.catalog, key = { it.product.id }) { item ->
+                    val isSelected = item.product.id in selectedIds
                     CatalogRow(
                         item = item,
-                        onTap = { viewModel.tap(item.product.id) },
+                        selected = isSelected,
+                        selectionMode = inSelectionMode,
+                        onLongClick = { selectedIds = selectedIds + item.product.id },
+                        onTap = {
+                            if (inSelectionMode) {
+                                selectedIds = if (isSelected) selectedIds - item.product.id else selectedIds + item.product.id
+                            } else {
+                                viewModel.tap(item.product.id)
+                            }
+                        },
                         onStep = { delta ->
-                            item.cartLineIndex?.let { idx -> viewModel.step(idx, delta) }
+                            if (!inSelectionMode) {
+                                item.cartLineIndex?.let { idx -> viewModel.step(idx, delta) }
+                            }
                         },
                         onQtyText = { txt ->
                             val idx = item.cartLineIndex ?: return@CatalogRow
@@ -198,16 +288,64 @@ fun PurchaseScreen(
             }
         }
 
-        CartBar(
-            lineCount = state.lineCount,
-            totalText = "${VndFormat.format(state.total)}đ",
-            onOpen = { showCartSheet = true },
-            subtitle = selectedSup?.name ?: "Chưa chọn NCC",
-            actionLabel = "Xem phiếu",
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-        )
+        if (inSelectionMode) {
+            GlassSurface(
+                shape = GlassTokens.CardShape,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(horizontal = 16.dp, vertical = 14.dp)
+                    .fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    OutlinedPillButton(
+                        text = "Hủy",
+                        onClick = { selectedIds = emptySet() },
+                    )
+                    Button(
+                        onClick = {
+                            val toAdd = state.catalog.filter { it.product.id in selectedIds }.map { it.product.id }
+                            selectedIds = emptySet()
+                            toAdd.forEach { id -> viewModel.tap(id) }
+                            if (toAdd.isNotEmpty()) {
+                                showCartSheet = true
+                            }
+                        },
+                        shape = RoundedCornerShape(22.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = HitasColors.Positive,
+                            contentColor = Color.White,
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(46.dp),
+                    ) {
+                        Text(
+                            text = "Thêm ${selectedIds.size} mặt hàng vào phiếu",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        } else {
+            CartBar(
+                lineCount = state.lineCount,
+                totalText = "${VndFormat.format(state.total)}đ",
+                onOpen = { showCartSheet = true },
+                subtitle = "${state.lineCount} mặt hàng",
+                actionLabel = "Xem phiếu",
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+            )
+        }
     }
 
     if (filterOpen) {
@@ -221,64 +359,6 @@ fun PurchaseScreen(
             onClearAll = { viewModel.setCategory(null) },
             onDismiss = { filterOpen = false },
         )
-    }
-
-    if (showSupplierSheet) {
-        val supSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        ModalBottomSheet(
-            onDismissRequest = { showSupplierSheet = false },
-            sheetState = supSheetState,
-            containerColor = HitasColors.Surface,
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .imePadding()
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Text("Chọn nhà cung cấp", style = MaterialTheme.typography.headlineSmall, color = HitasColors.Ink)
-                SearchField(
-                    value = state.supplierQuery,
-                    onValueChange = viewModel::setSupplierQuery,
-                    placeholder = "Tìm hoặc nhập tên nhà cung cấp mới...",
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                if (state.canQuickAddSupplier) {
-                    TextButton(
-                        onClick = {
-                            scope.launch {
-                                viewModel.quickAddSupplier(state.supplierQuery)
-                                showSupplierSheet = false
-                            }
-                        },
-                    ) {
-                        Text("+ Thêm \"${state.supplierQuery.trim()}\"", color = HitasColors.Accent)
-                    }
-                }
-                LazyColumn(modifier = Modifier.heightIn(max = 260.dp)) {
-                    items(state.supplierMatches, key = { it.id }) { sup ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    viewModel.selectSupplier(sup.id)
-                                    showSupplierSheet = false
-                                }
-                                .padding(vertical = 12.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text(sup.name, style = MaterialTheme.typography.titleMedium, color = HitasColors.Ink)
-                            if (sup.phone.isNotBlank()) {
-                                Text(sup.phone, style = MaterialTheme.typography.bodySmall, color = HitasColors.InkMuted)
-                            }
-                        }
-                        HorizontalDivider(color = HitasColors.Border)
-                    }
-                }
-            }
-        }
     }
 
     if (showCartSheet) {
@@ -296,38 +376,13 @@ fun PurchaseScreen(
                     .padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = "Phiếu nhập hàng",
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = HitasColors.Ink,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Surface(
-                        onClick = { showSupplierSheet = true },
-                        shape = RoundedCornerShape(16.dp),
-                        color = HitasColors.AccentTint,
-                        border = BorderStroke(0.5.dp, HitasColors.Accent),
-                    ) {
-                        Text(
-                            text = selectedSup?.name ?: "Chọn NCC *",
-                            style = MaterialTheme.typography.bodySmall.copy(
-                                color = HitasColors.OnAccentTint,
-                                fontWeight = FontWeight.SemiBold,
-                            ),
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        )
-                    }
-                }
+                Text(
+                    text = "Phiếu nhập hàng",
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = HitasColors.Ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
 
                 LazyColumn(
                     modifier = Modifier.heightIn(max = 260.dp),
@@ -339,9 +394,6 @@ fun PurchaseScreen(
                             .stripTrailingZeros()
                             .toPlainString()
                             .replace('.', ',')
-                        SwipeDeleteRow(
-                            onRequestDelete = { confirmDeleteLineIdx = idx to line.productName },
-                        ) {
                         HitasCard {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Row(
@@ -377,25 +429,87 @@ fun PurchaseScreen(
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
+                                    verticalAlignment = Alignment.Top,
                                 ) {
                                     var costInput by remember(line.productId, line.unitId, idx) {
-                                        mutableStateOf(if (line.unitCost > 0L) line.unitCost.toString() else "")
+                                        mutableStateOf(if (line.grossUnitCost > 0L) line.grossUnitCost.toString() else "")
                                     }
-                                    OutlinedTextField(
-                                        value = costInput,
-                                        onValueChange = {
-                                            val digits = it.filter(Char::isDigit)
-                                            costInput = digits
-                                            viewModel.setCost(idx, digits)
+                                    androidx.compose.runtime.LaunchedEffect(line.grossUnitCost) {
+                                        val currentVal = costInput.toLongOrNull() ?: 0L
+                                        if (line.grossUnitCost > 0L && currentVal != line.grossUnitCost) {
+                                            costInput = line.grossUnitCost.toString()
+                                        }
+                                    }
+                                    Column(
+                                        modifier = Modifier.weight(1.45f),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        Text(
+                                            text = if (line.needsCost) "Đơn giá nhập (đ) *" else "Đơn giá nhập (đ)",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = HitasColors.Ink,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        OutlinedTextField(
+                                            value = costInput,
+                                            onValueChange = {
+                                                val digits = it.filter(Char::isDigit)
+                                                costInput = digits
+                                                viewModel.setCost(idx, digits)
+                                            },
+                                            placeholder = { Text("120.000", color = HitasColors.InkMuted) },
+                                            isError = line.needsCost,
+                                            visualTransformation = VndVisualTransformation,
+                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                            singleLine = true,
+                                            shape = RoundedCornerShape(12.dp),
+                                            modifier = Modifier.fillMaxWidth(),
+                                        )
+                                    }
+                                    Column(
+                                        modifier = Modifier.weight(0.85f),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        Text(
+                                            text = "Chiết khấu (%)",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = HitasColors.Ink,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        OutlinedTextField(
+                                            value = line.discountText,
+                                            onValueChange = { viewModel.setDiscount(idx, it) },
+                                            placeholder = { Text("0", color = HitasColors.InkMuted) },
+                                            suffix = { Text("%", color = HitasColors.InkMuted) },
+                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                            singleLine = true,
+                                            shape = RoundedCornerShape(12.dp),
+                                            modifier = Modifier.fillMaxWidth(),
+                                        )
+                                    }
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = if (line.discountPercent > 0.0 && line.unitCost > 0L) {
+                                            "Sau CK: ${VndFormat.format(line.unitCost)} đ/${line.unitName}"
+                                        } else {
+                                            "Thành tiền"
                                         },
-                                        label = { Text(if (line.needsCost) "Nhập giá nhập *" else "Giá nhập (đ)") },
-                                        isError = line.needsCost,
-                                        visualTransformation = VndVisualTransformation,
-                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                        singleLine = true,
-                                        shape = RoundedCornerShape(12.dp),
-                                        modifier = Modifier.weight(1f),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = if (line.discountPercent > 0.0 && line.unitCost > 0L) {
+                                            HitasColors.Accent
+                                        } else {
+                                            HitasColors.InkMuted
+                                        },
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f).padding(end = 8.dp),
                                     )
                                     Text(
                                         text = "${VndFormat.format(line.lineTotal)} đ",
@@ -407,14 +521,13 @@ fun PurchaseScreen(
                                 }
                             }
                         }
-                        }
                     }
                 }
 
                 OutlinedTextField(
                     value = state.paidText,
                     onValueChange = { viewModel.setPaid(it.filter(Char::isDigit)) },
-                    label = { Text("Đã trả nhà cung cấp (VNĐ)") },
+                    label = { Text("Đã thanh toán (VNĐ)") },
                     visualTransformation = VndVisualTransformation,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
@@ -434,7 +547,7 @@ fun PurchaseScreen(
                         Text("Tổng nhập", style = MaterialTheme.typography.bodyMedium, color = HitasColors.Ink)
                         if (state.debt > 0L) {
                             Text(
-                                text = "Còn nợ NCC: ${VndFormat.format(state.debt)} đ",
+                                text = "Còn thiếu: ${VndFormat.format(state.debt)} đ",
                                 style = MaterialTheme.typography.bodySmall.copy(color = HitasColors.Accent),
                             )
                         }
@@ -459,7 +572,7 @@ fun PurchaseScreen(
     if (confirmSubmitPurchase) {
         ConfirmActionDialog(
             title = "Xác nhận nhập hàng",
-            message = "Xác nhận lưu phiếu nhập ${VndFormat.format(state.total)} đ từ ${selectedSup?.name ?: "nhà cung cấp"}?",
+            message = "Xác nhận lưu phiếu nhập ${VndFormat.format(state.total)} đ?",
             confirmLabel = "Xác nhận lưu",
             tone = ActionTone.PAYMENT,
             onConfirm = {

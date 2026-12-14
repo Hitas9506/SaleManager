@@ -1,6 +1,7 @@
 package com.example.hitasshop.feature.dashboard
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -35,15 +36,25 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -92,6 +103,8 @@ fun DashboardScreen(
     partiesViewModel: PartiesViewModel = hiltViewModel(),
 ) {
     val today by viewModel.today.collectAsState()
+    val weeklyRevenue by viewModel.weeklyRevenue.collectAsState()
+    val purchaseSpend by viewModel.purchaseSpend.collectAsState()
     val review by viewModel.needsReview.collectAsState()
     val recentSales by viewModel.recentSales.collectAsState()
     val customersOwing by partiesViewModel.customersOwing.collectAsState()
@@ -100,11 +113,21 @@ fun DashboardScreen(
     val totalPayable by partiesViewModel.totalPayable.collectAsState()
 
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val onOpenSettings = LocalOpenSettings.current
     var hiddenInvoices by remember {
         mutableStateOf(HiddenItemsPrefs.load(context, HiddenItemsPrefs.KEY_INVOICES))
+    }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                hiddenInvoices = HiddenItemsPrefs.load(context, HiddenItemsPrefs.KEY_INVOICES)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     var confirmDeleteInvoice by remember { mutableStateOf<SaleInvoice?>(null) }
     val visibleSales = remember(recentSales, hiddenInvoices) {
@@ -142,54 +165,142 @@ fun DashboardScreen(
         }
 
         item {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = GlassTokens.CardShape,
-                color = HitasColors.Ink,
-                shadowElevation = 4.dp,
+            HitasCard(
+                contentPadding = PaddingValues(20.dp),
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(20.dp),
-                ) {
+                Text(
+                    text = "Doanh thu hôm nay",
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        color = HitasColors.OnPositiveTint,
+                        fontWeight = FontWeight.Medium,
+                    ),
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.Bottom) {
                     Text(
-                        text = "Doanh thu hôm nay",
-                        style = MaterialTheme.typography.bodySmall.copy(color = HitasColors.OnAccent.copy(alpha = 0.78f)),
+                        text = VndFormat.format(today.revenue),
+                        style = TabularNumberStyle.copy(
+                            fontSize = 30.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = HitasColors.Positive,
+                        ),
                     )
-                    Spacer(Modifier.height(8.dp))
-                    Row(verticalAlignment = Alignment.Bottom) {
-                        Text(
-                            text = VndFormat.format(today.revenue),
-                            style = TabularNumberStyle.copy(
-                                fontSize = 30.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = HitasColors.OnAccent,
-                            ),
-                        )
-                        Text(
-                            text = " đ",
-                            style = MaterialTheme.typography.titleMedium.copy(color = HitasColors.OnAccent.copy(alpha = 0.78f)),
-                            modifier = Modifier.padding(bottom = 4.dp),
-                        )
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                    Text(
+                        text = " đ",
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            color = HitasColors.Positive,
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                        modifier = Modifier.padding(bottom = 4.dp),
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = HitasColors.PositiveTint,
                     ) {
                         Text(
                             text = "Lời gộp ${VndFormat.format(today.grossProfit)} đ",
                             style = MaterialTheme.typography.bodySmall.copy(
-                                color = if (today.grossProfit >= 0L) HitasColors.PositiveTint else HitasColors.AccentTint,
-                                fontWeight = FontWeight.Medium,
+                                color = HitasColors.OnPositiveTint,
+                                fontWeight = FontWeight.SemiBold,
                             ),
-                        )
-                        Text(
-                            text = "${today.invoiceCount} hóa đơn",
-                            style = MaterialTheme.typography.bodySmall.copy(color = HitasColors.OnAccent.copy(alpha = 0.78f)),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                         )
                     }
+                    Text(
+                        text = "${today.invoiceCount} hóa đơn",
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            color = HitasColors.OnPositiveTint,
+                            fontWeight = FontWeight.Medium,
+                        ),
+                    )
+                }
+                if (weeklyRevenue.isNotEmpty()) {
+                    Spacer(Modifier.height(14.dp))
+                    RevenueSparklineChart(points = weeklyRevenue)
+                }
+            }
+        }
+
+        item {
+            HitasCard(
+                onClick = onOpenPurchase,
+                contentPadding = PaddingValues(18.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "Vốn nhập hàng hôm nay",
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            color = HitasColors.InkMuted,
+                            fontWeight = FontWeight.Medium,
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = "${purchaseSpend.todayCount} phiếu nhập",
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            color = HitasColors.InkMuted,
+                        ),
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(
+                        text = VndFormat.format(purchaseSpend.todayTotal),
+                        style = TabularNumberStyle.copy(
+                            fontSize = 26.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = HitasColors.Ink,
+                        ),
+                    )
+                    Text(
+                        text = " đ",
+                        style = MaterialTheme.typography.titleSmall.copy(color = HitasColors.InkMuted),
+                        modifier = Modifier.padding(bottom = 3.dp),
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = HitasColors.InfoTint,
+                    ) {
+                        Text(
+                            text = "Tháng này ${VndFormat.format(purchaseSpend.monthTotal)} đ",
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                color = HitasColors.OnInfoTint,
+                                fontWeight = FontWeight.SemiBold,
+                            ),
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        )
+                    }
+                    Text(
+                        text = "${purchaseSpend.monthCount} phiếu tháng",
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            color = HitasColors.InkMuted,
+                        ),
+                        maxLines = 1,
+                        softWrap = false,
+                    )
                 }
             }
         }
@@ -198,8 +309,8 @@ fun DashboardScreen(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Truy cập nhanh", style = MaterialTheme.typography.titleMedium)
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    QuickActionCard("Nhập hàng", "Mua từ NCC", Icons.Default.ShoppingCart, HitasColors.PositiveTint, onOpenPurchase, Modifier.weight(1f))
-                    QuickActionCard("Bảng giá", "Nhập Excel", GalleryLineVector, HitasColors.InfoTint, onImportExcel, Modifier.weight(1f))
+                    QuickActionCard("Nhập hàng", "Nhập kho mới", Icons.Default.ShoppingCart, HitasColors.PositiveTint, onOpenPurchase, Modifier.weight(1f))
+                    QuickActionCard("Nhập CSV", "Nhập hàng loạt", GalleryLineVector, HitasColors.InfoTint, onImportExcel, Modifier.weight(1f))
                 }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     QuickActionCard("Công nợ", "Theo dõi", Icons.Default.Person, HitasColors.WarningTint, onOpenParties, Modifier.weight(1f))
@@ -209,39 +320,27 @@ fun DashboardScreen(
         }
 
         item {
-            Row(
+            HitasCard(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                onClick = onOpenParties,
             ) {
-                HitasCard(
-                    modifier = Modifier.weight(1f),
-                    onClick = onOpenParties,
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("Khách nợ", style = MaterialTheme.typography.bodySmall, color = HitasColors.InkMuted)
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = "${VndFormat.format(totalReceivable)} đ",
-                        style = TabularNumberStyle.copy(
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = HitasColors.Ink,
-                        ),
-                    )
-                    Spacer(Modifier.height(4.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("Khách nợ", style = MaterialTheme.typography.bodySmall, color = HitasColors.InkMuted)
+                        Text(
+                            text = "${VndFormat.format(totalReceivable)} đ",
+                            style = TabularNumberStyle.copy(
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = HitasColors.Ink,
+                            ),
+                        )
+                    }
                     Text("${customersOwing.size} khách", style = MaterialTheme.typography.bodySmall, color = HitasColors.InkMuted)
-                }
-                HitasCard(
-                    modifier = Modifier.weight(1f),
-                    onClick = onOpenParties,
-                ) {
-                    Text("Nợ nhà cung cấp", style = MaterialTheme.typography.bodySmall, color = HitasColors.InkMuted)
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = "${VndFormat.format(totalPayable)} đ",
-                        style = TabularNumberStyle.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold),
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text("${suppliersOwed.size} nhà cung cấp", style = MaterialTheme.typography.bodySmall, color = HitasColors.InkMuted)
                 }
             }
         }
@@ -365,6 +464,116 @@ fun DashboardScreen(
             },
             onDismiss = { confirmDeleteInvoice = null },
         )
+    }
+}
+
+@Composable
+private fun RevenueSparklineChart(
+    points: List<DailyRevenuePoint>,
+    modifier: Modifier = Modifier,
+) {
+    val maxVal = (points.maxOfOrNull { it.revenue } ?: 0L).coerceAtLeast(1L)
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(
+            text = "Xu hướng 7 ngày gần nhất",
+            style = MaterialTheme.typography.labelSmall.copy(
+                color = HitasColors.OnAccent.copy(alpha = 0.78f),
+                fontWeight = FontWeight.Medium,
+            ),
+        )
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(64.dp),
+        ) {
+            if (points.isEmpty()) return@Canvas
+            val w = size.width
+            val h = size.height
+            val padTop = 8.dp.toPx()
+            val padBottom = 6.dp.toPx()
+            val usableH = (h - padTop - padBottom).coerceAtLeast(1f)
+            val padX = 8.dp.toPx()
+            val usableW = (w - padX * 2f).coerceAtLeast(1f)
+            val stepX = if (points.size > 1) usableW / (points.size - 1) else 0f
+
+            val coords = points.mapIndexed { idx, pt ->
+                val x = padX + idx * stepX
+                val ratio = pt.revenue.toFloat() / maxVal.toFloat()
+                val y = padTop + usableH * (1f - ratio)
+                Offset(x, y)
+            }
+
+            // Baseline guide
+            drawLine(
+                color = HitasColors.Positive.copy(alpha = 0.18f),
+                start = Offset(padX, h - padBottom),
+                end = Offset(w - padX, h - padBottom),
+                strokeWidth = 1.dp.toPx(),
+            )
+
+            if (coords.size >= 2) {
+                val strokePath = Path().apply {
+                    moveTo(coords[0].x, coords[0].y)
+                    for (i in 1 until coords.size) {
+                        val prev = coords[i - 1]
+                        val curr = coords[i]
+                        val midX = (prev.x + curr.x) / 2f
+                        cubicTo(midX, prev.y, midX, curr.y, curr.x, curr.y)
+                    }
+                }
+                val fillPath = Path().apply {
+                    addPath(strokePath)
+                    lineTo(coords.last().x, h - padBottom)
+                    lineTo(coords.first().x, h - padBottom)
+                    close()
+                }
+                drawPath(
+                    path = fillPath,
+                    brush = Brush.verticalGradient(
+                        0.0f to HitasColors.Positive.copy(alpha = 0.22f),
+                        1.0f to Color.Transparent,
+                    ),
+                )
+                drawPath(
+                    path = strokePath,
+                    color = HitasColors.Positive,
+                    style = Stroke(
+                        width = 2.4.dp.toPx(),
+                        cap = StrokeCap.Round,
+                        join = StrokeJoin.Round,
+                    ),
+                )
+            }
+
+            coords.forEachIndexed { idx, pt ->
+                val isToday = idx == coords.lastIndex
+                drawCircle(
+                    color = if (isToday) HitasColors.Positive else HitasColors.Positive.copy(alpha = 0.65f),
+                    radius = if (isToday) 4.5.dp.toPx() else 2.8.dp.toPx(),
+                    center = pt,
+                )
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            points.forEachIndexed { idx, pt ->
+                Text(
+                    text = pt.label,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 10.sp,
+                        color = if (idx == points.lastIndex) HitasColors.OnPositiveTint else HitasColors.OnPositiveTint.copy(alpha = 0.72f),
+                        fontWeight = if (idx == points.lastIndex) FontWeight.Bold else FontWeight.Normal,
+                    ),
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
+        }
     }
 }
 

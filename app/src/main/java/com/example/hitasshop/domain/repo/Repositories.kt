@@ -71,6 +71,7 @@ interface SaleRepository {
     suspend fun commit(ok: SaleOutcome.Ok): CommitResult
     suspend fun getSale(id: String): SaleInvoice?
     fun observeSalesBetween(from: Instant, to: Instant): Flow<List<SaleInvoice>>
+    fun observeSalesForCustomer(customerId: String): Flow<List<SaleInvoice>> = kotlinx.coroutines.flow.emptyFlow()
 }
 
 interface PurchaseRepository {

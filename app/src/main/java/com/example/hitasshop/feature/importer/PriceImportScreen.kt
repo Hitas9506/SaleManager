@@ -188,9 +188,13 @@ fun PriceImportScreen(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text("${c.product.name} (${c.row.code})", style = MaterialTheme.typography.titleMedium)
                                 Text("Giá nhập mới: ${VndFormat.format(c.newCost.amount)} đ", style = MaterialTheme.typography.bodySmall)
-                                c.previews.forEach { p ->
+                                val singlePreviews = c.previews
+                                    .groupBy { it.unitId }
+                                    .values
+                                    .map { list -> list.firstOrNull { it.tier == com.example.hitasshop.domain.model.PriceTier.RETAIL } ?: list.first() }
+                                singlePreviews.forEach { p ->
                                     Text(
-                                        text = "${p.tier}: ${p.old?.let { VndFormat.format(it) } ?: "?"} → ${p.new?.let { VndFormat.format(it) } ?: "?"} đ",
+                                        text = "Giá bán: ${p.old?.let { VndFormat.format(it) } ?: "?"} → ${p.new?.let { VndFormat.format(it) } ?: "?"} đ",
                                         style = MaterialTheme.typography.bodySmall,
                                     )
                                 }

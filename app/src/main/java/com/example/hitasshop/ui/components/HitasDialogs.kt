@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,12 +14,18 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -28,6 +35,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -35,8 +43,10 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.hitasshop.domain.QrCodeEncoder
+import com.example.hitasshop.domain.TextFold
 import com.example.hitasshop.domain.VietQr
 import com.example.hitasshop.domain.VndFormat
+import com.example.hitasshop.domain.model.Customer
 import com.example.hitasshop.feature.settings.BankAccountInfo
 import com.example.hitasshop.ui.theme.GlassTokens
 import com.example.hitasshop.ui.theme.HitasColors
@@ -200,6 +210,7 @@ fun PaymentMethodDialog(
     total: Long,
     onCashConfirm: () -> Unit,
     onTransferClick: () -> Unit,
+    onCreditClick: () -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     GlassDialogContainer(onDismissRequest = onDismiss) {
@@ -252,6 +263,12 @@ fun PaymentMethodDialog(
                 onClick = onTransferClick,
                 modifier = Modifier.fillMaxWidth(),
             )
+            GlassActionButton(
+                text = "Ghi nợ",
+                baseColor = HitasColors.Warning,
+                onClick = onCreditClick,
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -259,6 +276,154 @@ fun PaymentMethodDialog(
         ) {
             TextButton(onClick = onDismiss) {
                 Text("Quay lại", color = HitasColors.Ink, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
+@Composable
+fun CreditSaleDialog(
+    total: Long,
+    initialCustomerName: String,
+    customers: List<Customer>,
+    onConfirm: (customerName: String, prepayment: Long) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var customerName by remember { mutableStateOf(initialCustomerName) }
+    var prepaymentText by remember { mutableStateOf("") }
+    val prepayment = prepaymentText.toLongOrNull() ?: 0L
+    val invalidPrepayment = prepayment > total
+    val remainingDebt = (total - prepayment).coerceAtLeast(0L)
+
+    val suggestions = remember(customerName, customers) {
+        val folded = TextFold.fold(customerName)
+        if (folded.isEmpty()) {
+            customers.take(4)
+        } else {
+            customers.filter { TextFold.fold(it.name).contains(folded) }.take(4)
+        }
+    }
+
+    GlassDialogContainer(onDismissRequest = onDismiss) {
+        Text(
+            text = "Ghi nợ hóa đơn",
+            style = MaterialTheme.typography.titleLarge.copy(
+                color = HitasColors.Ink,
+                fontWeight = FontWeight.Bold,
+            ),
+        )
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                text = "Tên khách hàng",
+                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                color = HitasColors.Ink,
+            )
+            OutlinedTextField(
+                value = customerName,
+                onValueChange = { customerName = it },
+                placeholder = { Text("Khách lẻ (mặc định nếu để trống)", color = HitasColors.InkMuted) },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        if (suggestions.isNotEmpty()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                suggestions.forEach { c ->
+                    FilterChip(
+                        text = c.name,
+                        selected = TextFold.fold(customerName) == TextFold.fold(c.name),
+                        onClick = { customerName = c.name },
+                        isGlass = false,
+                    )
+                }
+            }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                text = "Trả trước (đ) — có thể để trống",
+                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                color = HitasColors.Ink,
+            )
+            OutlinedTextField(
+                value = prepaymentText,
+                onValueChange = { prepaymentText = it.filter(Char::isDigit) },
+                placeholder = { Text("0", color = HitasColors.InkMuted) },
+                isError = invalidPrepayment,
+                supportingText = if (invalidPrepayment) {
+                    { Text("Trả trước không được vượt quá tổng hóa đơn", color = HitasColors.Danger) }
+                } else {
+                    null
+                },
+                visualTransformation = VndVisualTransformation,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        GlassSurface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text("Tổng hóa đơn", style = MaterialTheme.typography.bodySmall, color = HitasColors.InkMuted)
+                    Text("${VndFormat.format(total)} đ", style = TabularNumberStyle.copy(color = HitasColors.Ink))
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text("Trả trước", style = MaterialTheme.typography.bodySmall, color = HitasColors.InkMuted)
+                    Text("${VndFormat.format(prepayment)} đ", style = TabularNumberStyle.copy(color = HitasColors.Positive))
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = "Còn nợ lại",
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                        color = HitasColors.Ink,
+                    )
+                    Text(
+                        text = "${VndFormat.format(remainingDebt)} đ",
+                        style = TabularNumberStyle.copy(
+                            fontWeight = FontWeight.Bold,
+                            color = if (remainingDebt > 0L) HitasColors.Danger else HitasColors.Positive,
+                        ),
+                    )
+                }
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TextButton(onClick = onDismiss) {
+                Text("Hủy", color = HitasColors.Ink, fontWeight = FontWeight.SemiBold)
+            }
+            if (!invalidPrepayment) {
+                GlassActionButton(
+                    text = "Xác nhận ghi nợ",
+                    baseColor = HitasColors.Warning,
+                    onClick = { onConfirm(customerName.trim(), prepayment) },
+                )
             }
         }
     }

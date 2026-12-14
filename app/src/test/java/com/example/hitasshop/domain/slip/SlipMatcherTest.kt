@@ -84,4 +84,107 @@ class SlipMatcherTest {
         val l = one("Dây điện 2.5", "3", "cuộn", conf = 0.3)
         assertEquals(setOf(LineIssue.LOW_TEXT_CONFIDENCE), l.issues)
     }
+
+    @Test
+    fun `purchase mode keeps scanned unitCost cleanly when present`() {
+        val raw = RawSlip(
+            isSlip = true,
+            customerName = "",
+            supplierName = "Cadivi",
+            lines = listOf(RawSlipLine(1, "Dây điện 2.5 2 cuộn 195.000", "Dây điện 2.5", "2", "cuộn", 0.95, unitCost = 195_000L)),
+        )
+        val matched = SlipMatcher.match(raw, catalog, mode = SlipMode.PURCHASE).single()
+        assertEquals(LineStatus.CONFIDENT, matched.status)
+        assertEquals(195_000L, matched.unitCost)
+        assertEquals("195000", matched.unitCostText)
+    }
+
+    @Test
+    fun `purchase mode falls back to existing cost and flags COST_MISSING for verification`() {
+        val raw = RawSlip(
+            isSlip = true,
+            customerName = "",
+            supplierName = "Cadivi",
+            lines = listOf(RawSlipLine(1, "Dây điện 2.5 2 cuộn", "Dây điện 2.5", "2", "cuộn", 0.95, unitCost = null)),
+        )
+        val matched = SlipMatcher.match(raw, catalog, mode = SlipMode.PURCHASE).single()
+        assertEquals(LineStatus.NEEDS_REVIEW, matched.status)
+        assertTrue(LineIssue.COST_MISSING in matched.issues)
+        assertEquals(200_000L, matched.unitCost)
+    }
+
+    @Test
+    fun `purchase mode computes net unitCost from gross and discountPercent`() {
+        val raw = RawSlip(
+            isSlip = true,
+            customerName = "",
+            supplierName = "Ngọc Vinh",
+            lines = listOf(
+                RawSlipLine(1, "Ruột 20 12 cuộn 128000 52% 737280", "Dây điện 2.5", "12", "cuộn", 0.95, unitCost = 128_000L, discountPercent = 52.0, lineTotal = 737_280L),
+                RawSlipLine(2, "Đế âm ĐƠN SINO 35 cái 4250 42% 86275", "Đế âm ĐƠN SINO", "35", "cái", 0.95, unitCost = 4_250L, discountPercent = 42.0, lineTotal = 86_275L),
+            ),
+        )
+        val matched = SlipMatcher.match(raw, catalog, mode = SlipMode.PURCHASE)
+        assertEquals(61_440L, matched[0].unitCost)
+        assertEquals(128_000L, matched[0].grossUnitCost)
+        assertEquals(52.0, matched[0].discountPercent, 1e-6)
+        assertEquals("52", matched[0].discountText)
+
+        assertEquals(2_465L, matched[1].unitCost)
+        assertEquals(4_250L, matched[1].grossUnitCost)
+        assertEquals(42.0, matched[1].discountPercent, 1e-6)
+    }
+
+    @Test
+    fun `purchase mode avoids double discount when scanned unitCost already equals net`() {
+        val raw = RawSlip(
+            isSlip = true,
+            customerName = "",
+            supplierName = "Ngọc Vinh",
+            lines = listOf(
+                RawSlipLine(1, "Dây điện 2.5 12 cuộn 61440 52% 737280", "Dây điện 2.5", "12", "cuộn", 0.95, unitCost = 61_440L, discountPercent = 52.0, lineTotal = 737_280L),
+            ),
+        )
+        val matched = SlipMatcher.match(raw, catalog, mode = SlipMode.PURCHASE).single()
+        assertEquals(61_440L, matched.unitCost)
+        assertEquals(128_000L, matched.grossUnitCost)
+        assertEquals(52.0, matched.discountPercent, 1e-6)
+    }
+
+    @Test
+    fun `purchase mode derives unitCost from lineTotal when unitCost is missing`() {
+        val raw = RawSlip(
+            isSlip = true,
+            customerName = "",
+            supplierName = "Ngọc Vinh",
+            lines = listOf(
+                RawSlipLine(1, "Dây điện 2.5 12 cuộn 52% 737280", "Dây điện 2.5", "12", "cuộn", 0.95, unitCost = null, discountPercent = 52.0, lineTotal = 737_280L),
+            ),
+        )
+        val matched = SlipMatcher.match(raw, catalog, mode = SlipMode.PURCHASE).single()
+        assertEquals(61_440L, matched.unitCost)
+        assertEquals(128_000L, matched.grossUnitCost)
+        assertEquals(52.0, matched.discountPercent, 1e-6)
+    }
+
+    @Test
+    fun `reports stock shortage accurately when requested quantity exceeds stockBase`() {
+        val lowStockWire = Fixtures.wire(stockBase = 2_000L, stockValue = 400_000L)
+        val rawShort = RawSlip(
+            isSlip = true,
+            customerName = "",
+            lines = listOf(RawSlipLine(1, "Dây điện 2.5 5 cuộn", "Dây điện 2.5", "5", "cuộn", 0.95)),
+        )
+        val shortLine = SlipMatcher.match(rawShort, listOf(lowStockWire), mode = SlipMode.SALE).single()
+        assertTrue(shortLine.isStockShort)
+        assertEquals(3_000L, shortLine.shortageBase)
+
+        val okLine = SlipMatcher.match(
+            RawSlip(true, "", listOf(RawSlipLine(1, "Dây điện 2.5 2 cuộn", "Dây điện 2.5", "2", "cuộn", 0.95))),
+            listOf(lowStockWire),
+            mode = SlipMode.SALE,
+        ).single()
+        assertTrue(!okLine.isStockShort)
+        assertEquals(0L, okLine.shortageBase)
+    }
 }

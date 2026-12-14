@@ -55,11 +55,17 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.example.hitasshop.domain.VndFormat
 import com.example.hitasshop.ui.components.ArrowUpVector
 import com.example.hitasshop.ui.components.CameraLineVector
 import com.example.hitasshop.ui.components.CategorySwatch
@@ -69,6 +75,7 @@ import com.example.hitasshop.ui.components.PhotoCaptureHelper
 import com.example.hitasshop.ui.components.SparkleVector
 import com.example.hitasshop.ui.components.StatusDot
 import com.example.hitasshop.ui.theme.HitasColors
+import com.example.hitasshop.ui.theme.TabularNumberStyle
 import java.io.File
 
 private val SuggestedPrompts = listOf(
@@ -83,6 +90,9 @@ private val SuggestedPrompts = listOf(
 fun AssistantScreen(
     onBack: () -> Unit,
     onOpenProduct: (String) -> Unit = {},
+    onNavigate: (AssistantLink) -> Unit = { link ->
+        if (link is AssistantLink.ProductDetail) onOpenProduct(link.productId)
+    },
     viewModel: AssistantViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsState()
@@ -228,6 +238,7 @@ fun AssistantScreen(
                     is ChatItem.Assistant -> AssistantChatBlock(
                         item = item,
                         onOpenProduct = onOpenProduct,
+                        onNavigate = onNavigate,
                     )
                 }
             }
@@ -522,10 +533,30 @@ private fun UserChatBubble(item: ChatItem.User) {
     }
 }
 
+private val BoldMarkdownRegex = Regex("\\*\\*(.+?)\\*\\*")
+
+private fun formatChatText(raw: String): AnnotatedString = buildAnnotatedString {
+    var cursor = 0
+    for (match in BoldMarkdownRegex.findAll(raw)) {
+        if (match.range.first > cursor) {
+            append(raw.substring(cursor, match.range.first))
+        }
+        withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
+            append(match.groupValues[1])
+        }
+        cursor = match.range.last + 1
+    }
+    if (cursor < raw.length) {
+        append(raw.substring(cursor))
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AssistantChatBlock(
     item: ChatItem.Assistant,
     onOpenProduct: (String) -> Unit,
+    onNavigate: (AssistantLink) -> Unit,
 ) {
     val isWarningNotice = item.usedFallback || item.failure != null
     Column(
@@ -557,7 +588,7 @@ private fun AssistantChatBlock(
                 modifier = Modifier.widthIn(max = 300.dp),
             ) {
                 Text(
-                    text = item.text,
+                    text = formatChatText(item.text),
                     style = MaterialTheme.typography.bodyMedium.copy(
                         fontSize = 14.sp,
                         color = HitasColors.Ink,
@@ -568,56 +599,224 @@ private fun AssistantChatBlock(
         }
 
         item.cards.forEach { card ->
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = HitasColors.Surface,
-                border = BorderStroke(0.5.dp, HitasColors.Border),
-                shadowElevation = 2.dp,
-                modifier = Modifier
-                    .fillMaxWidth(0.86f)
-                    .then(
-                        if (card.productId != null) {
-                            Modifier.clip(RoundedCornerShape(18.dp)).clickable { onOpenProduct(card.productId) }
-                        } else {
-                            Modifier
-                        },
-                    ),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+            val rev = card.revenueData
+            if (rev != null) {
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = HitasColors.Surface,
+                    border = BorderStroke(1.dp, HitasColors.Positive.copy(alpha = 0.28f)),
+                    shadowElevation = 2.dp,
+                    modifier = Modifier.fillMaxWidth(0.92f),
                 ) {
-                    CategorySwatch(
-                        category = card.title,
-                        name = card.title,
-                        size = 40.dp,
-                        cornerRadius = 11.dp,
-                    )
                     Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Text(
-                            text = card.title,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = HitasColors.Ink,
-                        )
-                        if (card.subtitle.isNotBlank()) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = rev.periodLabel,
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    color = HitasColors.OnPositiveTint,
+                                    fontWeight = FontWeight.SemiBold,
+                                ),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f).padding(end = 8.dp),
+                            )
+                            Text(
+                                text = "${rev.invoiceCount} hóa đơn",
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    color = HitasColors.OnPositiveTint,
+                                ),
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
+                        Row(verticalAlignment = Alignment.Bottom) {
+                            Text(
+                                text = VndFormat.format(rev.revenue),
+                                style = TabularNumberStyle.copy(
+                                    fontSize = 26.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = HitasColors.Positive,
+                                ),
+                            )
+                            Text(
+                                text = " đ",
+                                style = MaterialTheme.typography.titleSmall.copy(
+                                    color = HitasColors.Positive,
+                                    fontWeight = FontWeight.SemiBold,
+                                ),
+                                modifier = Modifier.padding(bottom = 3.dp),
+                            )
+                        }
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = HitasColors.PositiveTint,
                             ) {
-                                StatusDot(color = HitasColors.Positive, size = 6.dp)
                                 Text(
-                                    text = card.subtitle,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = HitasColors.InkMuted,
+                                    text = "Lời gộp ${VndFormat.format(rev.grossProfit)} đ",
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        color = HitasColors.OnPositiveTint,
+                                        fontWeight = FontWeight.SemiBold,
+                                    ),
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                )
+                            }
+                            if (rev.debtIssued > 0L) {
+                                Surface(
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = HitasColors.WarningTint,
+                                ) {
+                                    Text(
+                                        text = "Nợ mới ${VndFormat.format(rev.debtIssued)} đ",
+                                        style = MaterialTheme.typography.bodySmall.copy(
+                                            color = HitasColors.OnWarningTint,
+                                            fontWeight = FontWeight.SemiBold,
+                                        ),
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                    )
+                                }
+                            }
+                        }
+                        Surface(
+                            onClick = { onNavigate(AssistantLink.Overview) },
+                            shape = RoundedCornerShape(14.dp),
+                            color = HitasColors.PositiveTint,
+                        ) {
+                            Text(
+                                text = "Xem trang doanh thu →",
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    color = HitasColors.OnPositiveTint,
+                                    fontWeight = FontWeight.Bold,
+                                ),
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                            )
+                        }
+                    }
+                }
+            } else {
+                val targetLink = card.link ?: card.productId?.let { AssistantLink.ProductDetail(it) }
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = HitasColors.Surface,
+                    border = BorderStroke(0.5.dp, HitasColors.Border),
+                    shadowElevation = 2.dp,
+                    modifier = Modifier
+                        .fillMaxWidth(0.92f)
+                        .then(
+                            if (targetLink != null) {
+                                Modifier.clip(RoundedCornerShape(18.dp)).clickable { onNavigate(targetLink) }
+                            } else {
+                                Modifier
+                            },
+                        ),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        CategorySwatch(
+                            category = card.title,
+                            name = card.title,
+                            size = 40.dp,
+                            cornerRadius = 11.dp,
+                        )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                text = card.title,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = HitasColors.Ink,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (card.subtitle.isNotBlank()) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    StatusDot(color = HitasColors.Positive, size = 6.dp)
+                                    Text(
+                                        text = card.subtitle,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = HitasColors.InkMuted,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
+                        if (targetLink != null && card.linkLabel.isNotBlank()) {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = HitasColors.AccentTint,
+                            ) {
+                                Text(
+                                    text = "${card.linkLabel} →",
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        color = HitasColors.OnAccentTint,
+                                        fontWeight = FontWeight.SemiBold,
+                                    ),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                                 )
                             }
                         }
+                    }
+                }
+            }
+        }
+
+        val quickLinks = buildList {
+            if (item.cards.any { it.link is AssistantLink.ProductDetail }) {
+                add(AssistantLink.Stock to "Mở Kho hàng →")
+                add(AssistantLink.Purchase to "Nhập hàng →")
+            }
+            if (item.cards.any { it.link is AssistantLink.CustomerDetail }) {
+                add(AssistantLink.Debts to "Mở Công nợ →")
+            }
+        }
+        if (quickLinks.isNotEmpty()) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                quickLinks.forEach { (link, label) ->
+                    Surface(
+                        onClick = { onNavigate(link) },
+                        shape = RoundedCornerShape(16.dp),
+                        color = HitasColors.SurfaceMuted,
+                        border = BorderStroke(0.5.dp, HitasColors.Border),
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                color = HitasColors.Accent,
+                                fontWeight = FontWeight.SemiBold,
+                            ),
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                        )
                     }
                 }
             }

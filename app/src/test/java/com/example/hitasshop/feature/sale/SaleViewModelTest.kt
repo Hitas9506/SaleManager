@@ -98,10 +98,10 @@ class SaleViewModelTest {
     }
 
     @Test
-    fun `selecting a customer switches to their default tier`() = runTest {
+    fun `selecting a customer keeps single default retail tier`() = runTest {
         val v = vm(seeded())
         v.selectCustomer("c1")
-        assertEquals(PriceTier.CONTRACTOR, v.state.value.tier)
+        assertEquals(PriceTier.RETAIL, v.state.value.tier)
     }
 
     @Test
@@ -212,16 +212,7 @@ class SaleViewModelTest {
     }
 
     @Test
-    fun `tier without prices still adds the smallest unit and preview says no price`() = runTest {
-        val v = vm(seeded())
-        v.setTier(PriceTier.CONTRACTOR)
-        v.tap("p1")
-        assertEquals("cm", v.state.value.lines[0].unitId)
-        assertTrue((v.state.value.preview as SaleOutcome.Rejected).error is SaleError.NoPrice)
-    }
-
-    @Test
-    fun `catalog rows show tier price, cart count and follow the search`() = runTest {
+    fun `catalog rows show default price, cart count and follow the search`() = runTest {
         val v = vm(seeded())
         advanceUntilIdle()
         assertEquals("25.000đ/m", v.state.value.catalog.single().priceText)
@@ -233,9 +224,8 @@ class SaleViewModelTest {
         advanceUntilIdle()
         assertTrue(v.state.value.catalog.isEmpty())
         v.setQuery("")
-        v.setTier(PriceTier.CONTRACTOR)
         advanceUntilIdle()
-        assertEquals("Chưa có giá", v.state.value.catalog.single().priceText)
+        assertEquals("25.000đ/m", v.state.value.catalog.single().priceText)
     }
 
     @Test
@@ -253,13 +243,12 @@ class SaleViewModelTest {
     }
 
     @Test
-    fun `quick add creates a customer with the current tier and selects it`() = runTest {
+    fun `quick add creates a customer with retail tier and selects it`() = runTest {
         val s = seeded()
         val v = vm(s)
-        v.setTier(PriceTier.WALK_IN)
         val r = v.quickAddCustomer("  Anh Tư ") as QuickAddResult.Created
         assertEquals("Anh Tư", r.item.name)
-        assertEquals(PriceTier.WALK_IN, s.getCustomer(r.item.id)!!.defaultTier)
+        assertEquals(PriceTier.RETAIL, s.getCustomer(r.item.id)!!.defaultTier)
         assertEquals(r.item.id, v.state.value.selectedCustomerId)
     }
 
@@ -299,6 +288,50 @@ class SaleViewModelTest {
         v.selectCustomer(null)
         assertFalse(v.state.value.onCredit)
         assertEquals(v.state.value.total, v.state.value.paid)
+    }
+
+    @Test
+    fun `submit with credit and prepayment creates debt and customer`() = runTest {
+        val s = seeded()
+        val v = vm(s)
+        v.tap("p1")
+        val res = v.submitWithDetails("Anh Tư", isCredit = true, prepaymentAmount = 100_000L)
+        assertTrue(res is SubmitResult.Saved)
+        assertEquals(0L, v.state.value.total)
+        val c = s.observeCustomers().first().first { it.name == "Anh Tư" }
+        assertEquals(130_000L, c.balance)
+        val inv = s.getSale((res as SubmitResult.Saved).number)!!
+        assertEquals("Anh Tư", inv.customerName)
+        assertEquals(100_000L, inv.paid)
+        assertEquals(130_000L, inv.debt)
+    }
+
+    @Test
+    fun `submit with credit defaults to Khách lẻ when name blank`() = runTest {
+        val s = seeded()
+        val v = vm(s)
+        v.tap("p1")
+        val res = v.submitWithDetails("", isCredit = true, prepaymentAmount = null)
+        assertTrue(res is SubmitResult.Saved)
+        val inv = s.getSale((res as SubmitResult.Saved).number)!!
+        assertEquals("Khách lẻ", inv.customerName)
+        assertEquals(0L, inv.paid)
+        assertEquals(230_000L, inv.debt)
+        val c = s.observeCustomers().first().first { it.name == "Khách lẻ" }
+        assertEquals(230_000L, c.balance)
+    }
+
+    @Test
+    fun `submit without credit records customer name and zero debt`() = runTest {
+        val s = seeded()
+        val v = vm(s)
+        v.tap("p1")
+        val res = v.submitWithDetails("Anh Tư", isCredit = false, prepaymentAmount = null)
+        assertTrue(res is SubmitResult.Saved)
+        val inv = s.getSale((res as SubmitResult.Saved).number)!!
+        assertEquals("Anh Tư", inv.customerName)
+        assertEquals(230_000L, inv.paid)
+        assertEquals(0L, inv.debt)
     }
 
     @Test

@@ -35,6 +35,12 @@ class InvoiceTextTest {
     )
 
     @Test
+    fun `invoice header has store name`() {
+        val t = InvoiceText.lines(inv(line("roll", "cuộn", 1000, 1000, 230_000, 230_000, 230_000)), units)
+        assertTrue(t.any { it.contains("Cửa hàng phụ kiện Thái Tuấn") })
+    }
+
+    @Test
     fun `roll line shows 1 cuộn not 10 m`() {
         val t = InvoiceText.lines(inv(line("roll", "cuộn", 1000, 1000, 230_000, 230_000, 230_000)), units)
         assertTrue(t.any { it.contains("1 cuộn") && it.contains("230.000đ") })

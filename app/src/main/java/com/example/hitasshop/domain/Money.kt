@@ -59,3 +59,56 @@ object Costing {
         costFactor = newCostFactor,
     )
 }
+
+object DiscountMath {
+    fun sanitizePercentInput(raw: String): String {
+        val sb = StringBuilder(6)
+        var hasSeparator = false
+        for (ch in raw) {
+            if (ch.isDigit()) {
+                sb.append(ch)
+            } else if ((ch == '.' || ch == ',') && !hasSeparator) {
+                hasSeparator = true
+                sb.append(ch)
+            }
+            if (sb.length >= 6) break
+        }
+        return sb.toString()
+    }
+
+    fun parsePercent(raw: String): Double? {
+        val cleaned = raw.trim().removeSuffix("%").trim().replace(',', '.')
+        if (cleaned.isEmpty()) return null
+        val value = cleaned.toDoubleOrNull() ?: return null
+        if (!value.isFinite()) return null
+        return value.coerceIn(0.0, 100.0)
+    }
+
+    fun formatPercent(percent: Double): String {
+        if (!percent.isFinite() || percent <= 0.0) return ""
+        return BigDecimal.valueOf(percent.coerceIn(0.0, 100.0))
+            .stripTrailingZeros()
+            .toPlainString()
+    }
+
+    fun applyDiscount(grossUnitCost: Long, discountPercent: Double): Long {
+        if (grossUnitCost <= 0L) return 0L
+        if (!discountPercent.isFinite() || discountPercent <= 0.0) return grossUnitCost
+        val pct = BigDecimal.valueOf(discountPercent.coerceIn(0.0, 100.0))
+        return BigDecimal.valueOf(grossUnitCost)
+            .multiply(BigDecimal("100").subtract(pct))
+            .divide(BigDecimal("100"), 0, RoundingMode.HALF_UP)
+            .longValueExact()
+            .coerceAtLeast(0L)
+    }
+
+    fun recoverGrossCost(netUnitCost: Long, discountPercent: Double): Long {
+        if (netUnitCost <= 0L) return 0L
+        if (!discountPercent.isFinite() || discountPercent <= 0.0 || discountPercent >= 100.0) return netUnitCost
+        val pct = BigDecimal.valueOf(discountPercent)
+        return BigDecimal.valueOf(netUnitCost)
+            .multiply(BigDecimal("100"))
+            .divide(BigDecimal("100").subtract(pct), 0, RoundingMode.HALF_UP)
+            .longValueExact()
+    }
+}

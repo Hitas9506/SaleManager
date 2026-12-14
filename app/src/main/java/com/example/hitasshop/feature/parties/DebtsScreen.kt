@@ -29,6 +29,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -77,12 +78,11 @@ fun DebtsScreen(
     var quickAddType by remember { mutableStateOf<PartyType?>(null) }
     var infoMessage by remember { mutableStateOf<String?>(null) }
 
-    val quickAddLabel = if (state.segment == PartySegment.CUSTOMERS) "Thêm khách" else "Thêm NCC"
-    val totalLabel = if (state.segment == PartySegment.CUSTOMERS) {
-        "Tổng phải thu: ${VndFormat.format(state.total)} đ"
-    } else {
-        "Tổng phải trả: ${VndFormat.format(state.total)} đ"
+    LaunchedEffect(Unit) {
+        viewModel.setSegment(PartySegment.CUSTOMERS)
     }
+
+    val totalLabel = "Tổng khách nợ: ${VndFormat.format(state.total)} đ"
 
     Column(
         modifier = Modifier
@@ -103,70 +103,20 @@ fun DebtsScreen(
                 color = HitasColors.Ink,
             )
             GlassPillButton(
-                text = quickAddLabel,
+                text = "Thêm khách",
                 onClick = {
                     infoMessage = null
-                    quickAddType = if (state.segment == PartySegment.CUSTOMERS) {
-                        PartyType.CUSTOMER
-                    } else {
-                        PartyType.SUPPLIER
-                    }
+                    quickAddType = PartyType.CUSTOMER
                 },
                 textColor = HitasColors.Accent,
                 modifier = Modifier.testTag("quick_add_party"),
             )
         }
 
-        GlassSurface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .height(48.dp),
-            shape = RoundedCornerShape(24.dp),
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                listOf(
-                    PartySegment.CUSTOMERS to "Khách hàng",
-                    PartySegment.SUPPLIERS to "Nhà cung cấp",
-                ).forEach { (seg, label) ->
-                    val selected = state.segment == seg
-                    val itemShape = RoundedCornerShape(20.dp)
-                    Surface(
-                        shape = itemShape,
-                        color = if (selected) HitasColors.Surface else Color.Transparent,
-                        shadowElevation = if (selected) 2.dp else 0.dp,
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .minimumInteractiveComponentSize()
-                            .clip(itemShape)
-                            .clickable { viewModel.setSegment(seg) },
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.bodyMedium.copy(
-                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                    color = if (selected) HitasColors.Accent else HitasColors.Ink,
-                                ),
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        Spacer(Modifier.height(10.dp))
-
         SearchField(
             value = state.query,
             onValueChange = viewModel::setQuery,
-            placeholder = "Tìm tên khách hoặc nhà cung cấp...",
+            placeholder = "Tìm tên khách hàng...",
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp),
@@ -184,11 +134,6 @@ fun DebtsScreen(
                 style = TabularNumberStyle.copy(fontWeight = FontWeight.SemiBold),
                 color = HitasColors.Ink,
             )
-            if (state.segment == PartySegment.SUPPLIERS && onOpenPriceImport != null) {
-                TextButton(onClick = onOpenPriceImport) {
-                    Text("Nhập bảng giá", color = HitasColors.Accent, fontWeight = FontWeight.SemiBold)
-                }
-            }
         }
 
         infoMessage?.let { msg ->
@@ -213,9 +158,6 @@ fun DebtsScreen(
                 PartyDebtRowCard(
                     row = row,
                     onClick = { onSelectParty(row.type, row.id) },
-                    onCycleTier = {
-                        scope.launch { viewModel.cycleTier(row.id) }
-                    },
                     onPayClick = { quickPayViewModel.openFor(row) },
                 )
             }
@@ -258,7 +200,6 @@ fun DebtsScreen(
 private fun PartyDebtRowCard(
     row: PartyRow,
     onClick: () -> Unit,
-    onCycleTier: () -> Unit,
     onPayClick: () -> Unit,
 ) {
     HitasCard(
@@ -291,13 +232,6 @@ private fun PartyDebtRowCard(
                         text = row.phone,
                         style = MaterialTheme.typography.bodySmall,
                         color = HitasColors.InkMuted,
-                    )
-                }
-                row.tier?.let { tier ->
-                    FilterChip(
-                        text = tierLabel(tier),
-                        selected = true,
-                        onClick = onCycleTier,
                     )
                 }
             }
@@ -333,10 +267,4 @@ private fun PartyDebtRowCard(
             }
         }
     }
-}
-
-private fun tierLabel(tier: PriceTier): String = when (tier) {
-    PriceTier.RETAIL -> "Lẻ"
-    PriceTier.CONTRACTOR -> "Thợ"
-    PriceTier.WALK_IN -> "Vãng lai"
 }

@@ -28,8 +28,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.hitasshop.domain.model.PartyType
-import com.example.hitasshop.domain.model.PriceTier
-import com.example.hitasshop.ui.components.FilterChip
 import com.example.hitasshop.ui.components.HitasAlertBanner
 import com.example.hitasshop.ui.components.HitasPrimaryButton
 import com.example.hitasshop.ui.theme.HitasColors
@@ -75,22 +73,6 @@ fun PartyQuickAddSheet(
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth(),
             )
-
-            if (state.type == PartyType.CUSTOMER) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(
-                        PriceTier.RETAIL to "Lẻ",
-                        PriceTier.CONTRACTOR to "Thợ",
-                        PriceTier.WALK_IN to "Vãng lai",
-                    ).forEach { (tier, label) ->
-                        FilterChip(
-                            text = label,
-                            selected = state.tier == tier,
-                            onClick = { viewModel.setTier(tier) },
-                        )
-                    }
-                }
-            }
 
             if (!showPhone && state.phone.isEmpty()) {
                 TextButton(onClick = { showPhone = true }) {

@@ -9,6 +9,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -21,12 +22,19 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.hitasshop.data.firestore.StarterProductSeeder
+import com.example.hitasshop.domain.PriceResolver
+import com.example.hitasshop.domain.PurchaseDraftLine
 import com.example.hitasshop.domain.model.PartyType
+import com.example.hitasshop.domain.slip.SlipMode
 import com.example.hitasshop.feature.assistant.AssistantFab
+import com.example.hitasshop.feature.assistant.AssistantLink
 import com.example.hitasshop.feature.assistant.AssistantScreen
+import com.example.hitasshop.feature.catalog.LocalBulkPurchaseProducts
+import com.example.hitasshop.feature.catalog.LocalOpenCsvImport
 import com.example.hitasshop.feature.catalog.ProductEditScreen
 import com.example.hitasshop.feature.catalog.ProductListScreen
 import com.example.hitasshop.feature.dashboard.DashboardScreen
+import com.example.hitasshop.feature.importer.CsvImportScreen
 import com.example.hitasshop.feature.importer.PriceImportScreen
 import com.example.hitasshop.feature.importer.StockImportScreen
 import com.example.hitasshop.feature.invoice.InvoiceScreen
@@ -38,7 +46,9 @@ import com.example.hitasshop.feature.purchase.PurchaseScreen
 import com.example.hitasshop.feature.sale.SaleScreen
 import com.example.hitasshop.feature.settings.LocalOpenSettings
 import com.example.hitasshop.feature.settings.SettingsScreen
+import com.example.hitasshop.feature.slip.LocalNavigateToPurchase
 import com.example.hitasshop.feature.slip.PendingCartHostViewModel
+import com.example.hitasshop.feature.slip.PendingPurchaseLines
 import com.example.hitasshop.feature.slip.PendingSaleLines
 import com.example.hitasshop.feature.slip.SlipScanScreen
 import com.example.hitasshop.ui.components.FourTabCameraNavBar
@@ -90,6 +100,7 @@ fun StoreNavigation(
     StoreNavigationShell(
         onSignOut = onSignOut,
         pendingSaleLines = pendingCartHost.pending,
+        pendingPurchaseLines = pendingCartHost.pendingPurchase,
     )
 }
 
@@ -97,6 +108,7 @@ fun StoreNavigation(
 internal fun StoreNavigationShell(
     onSignOut: () -> Unit = {},
     pendingSaleLines: PendingSaleLines? = null,
+    pendingPurchaseLines: PendingPurchaseLines? = null,
     saleContent: @Composable (onAddCustomer: () -> Unit, onAddProduct: () -> Unit, onOpenScan: () -> Unit, onSaved: (String) -> Unit) -> Unit = { onAddCustomer, onAddProduct, onOpenScan, onSaved ->
         SaleScreen(
             onAddCustomer = onAddCustomer,
@@ -172,8 +184,45 @@ internal fun StoreNavigationShell(
         }
     }
 
+    val openSaleAfterScan: () -> Unit = {
+        navController.popBackStack("sale/scan", inclusive = true)
+        navController.popBackStack("purchase/scan", inclusive = true)
+        if (!navController.popBackStack("sale", inclusive = false)) {
+            navigateToTab("sale")
+        }
+    }
+
     ProvideGlassEnvironment(hazeState = hazeState, backdropHazeState = backdropHazeState) {
-        CompositionLocalProvider(LocalOpenSettings provides { navController.navigate("settings") }) {
+        CompositionLocalProvider(
+            LocalOpenSettings provides { navController.navigate("settings") },
+            LocalOpenCsvImport provides { navController.navigate("import/csv") },
+            LocalBulkPurchaseProducts provides { pickedProducts ->
+                val draftLines = pickedProducts.mapNotNull { product ->
+                    val unit = product.units.firstOrNull { it.id == product.purchaseUnitId }
+                        ?: product.units.firstOrNull()
+                        ?: return@mapNotNull null
+                    val cost = PriceResolver.costPerUnit(product, unit.id) ?: 0L
+                    PurchaseDraftLine(
+                        productId = product.id,
+                        unitId = unit.id,
+                        qtyBase = unit.factor,
+                        unitCost = cost,
+                    )
+                }
+                if (draftLines.isNotEmpty() && pendingPurchaseLines != null) {
+                    pendingPurchaseLines.offer(PendingPurchaseLines.Payload(lines = draftLines))
+                }
+                navController.navigate("purchase") { launchSingleTop = true }
+            },
+            LocalNavigateToPurchase provides {
+                if (!navController.popBackStack("purchase", inclusive = false)) {
+                    navController.navigate("purchase") {
+                        popUpTo("sale/scan") { inclusive = true }
+                        launchSingleTop = true
+                    }
+                }
+            },
+        ) {
             Box(modifier = Modifier.fillMaxSize()) {
                 Box(
                     modifier = Modifier
@@ -193,11 +242,21 @@ internal fun StoreNavigationShell(
                     AssistantScreen(
                         onBack = { navController.popBackStack() },
                         onOpenProduct = { id -> navController.navigate("product/$id") },
+                        onNavigate = { link ->
+                            when (link) {
+                                AssistantLink.Overview -> navigateToTab("overview")
+                                AssistantLink.Stock -> navigateToTab("stock")
+                                AssistantLink.Debts -> navigateToTab("debts")
+                                AssistantLink.Purchase -> navController.navigate("purchase") { launchSingleTop = true }
+                                is AssistantLink.ProductDetail -> navController.navigate("product/${link.productId}")
+                                is AssistantLink.CustomerDetail -> navController.navigate("party/${PartyType.CUSTOMER.name}/${link.customerId}")
+                            }
+                        },
                     )
                 }
                 composable("overview") {
                     overviewContent(
-                        { navController.navigate("import/prices") },
+                        { navController.navigate("import/csv") },
                         { navController.navigate("purchase") },
                         { navigateToTab("debts") },
                         { number -> navController.navigate("invoice/$number") },
@@ -216,7 +275,17 @@ internal fun StoreNavigationShell(
                 composable("sale/scan") {
                     scanContent(
                         { navController.popBackStack() },
-                        { navigateToTab("sale") },
+                        openSaleAfterScan,
+                    )
+                }
+                composable("purchase/scan") {
+                    SlipScanScreen(
+                        onBack = { navController.popBackStack() },
+                        onLoadedToCart = openSaleAfterScan,
+                        onLoadedToPurchase = {
+                            navController.popBackStack("purchase", inclusive = false)
+                        },
+                        initialMode = SlipMode.PURCHASE,
                     )
                 }
                 composable("stock") {
@@ -239,6 +308,8 @@ internal fun StoreNavigationShell(
                         onAddSupplier = { navController.navigate("supplier/new") },
                         onSaved = { navController.popBackStack() },
                         onBack = { navController.popBackStack() },
+                        onOpenScan = { navController.navigate("purchase/scan") },
+                        pendingPurchaseLines = pendingPurchaseLines,
                     )
                 }
                 composable("parties") {
@@ -284,7 +355,13 @@ internal fun StoreNavigationShell(
                     route = "invoice/{invoiceId}",
                     arguments = listOf(navArgument("invoiceId") { type = NavType.StringType }),
                 ) {
-                    InvoiceScreen(onBack = { navController.popBackStack() })
+                    InvoiceScreen(
+                        onBack = { navController.popBackStack() },
+                        onConfirmToSale = {
+                            navController.popBackStack("invoice/{invoiceId}", inclusive = true)
+                            navigateToTab("sale")
+                        },
+                    )
                 }
                 composable("import/prices") {
                     priceImportContent(
@@ -294,6 +371,9 @@ internal fun StoreNavigationShell(
                 }
                 composable("import/stock") {
                     stockImportContent { navController.popBackStack() }
+                }
+                composable("import/csv") {
+                    CsvImportScreen(onBack = { navController.popBackStack() })
                 }
             }
 
@@ -305,7 +385,7 @@ internal fun StoreNavigationShell(
                         .padding(end = 16.dp, bottom = 104.dp),
                 ) {
                     AssistantFab(
-                        visible = route != "sale" && route != "sale/scan",
+                        visible = route != "sale" && route != "sale/scan" && route != "purchase/scan",
                         onClick = { navController.navigate("assistant") },
                     )
                 }

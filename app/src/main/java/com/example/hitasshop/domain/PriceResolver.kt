@@ -16,7 +16,11 @@ object PriceResolver {
         return LineMath.lineTotal(cost.amount, unit.factor, costUnit.factor)
     }
 
-    fun price(p: Product, unitId: String, tier: PriceTier): Long? {
+    fun defaultPrice(p: Product, unitId: String): Long? =
+        price(p, unitId, PriceTier.RETAIL)
+            ?: p.prices.firstOrNull { it.unitId == unitId }?.let { price(p, unitId, it.tier) }
+
+    fun price(p: Product, unitId: String, tier: PriceTier = PriceTier.RETAIL): Long? {
         val rule = p.prices.find { it.unitId == unitId && it.tier == tier } ?: return null
         return when (rule.kind) {
             PriceKind.FIXED -> rule.value

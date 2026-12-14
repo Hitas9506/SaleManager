@@ -106,32 +106,29 @@ class ProductEditViewModelTest {
     }
 
     @Test
-    fun `a quick-added product sells at all three tiers`() = runTest {
+    fun `a quick-added product saves a single selling price rule`() = runTest {
         val s = InMemoryStore()
         val vm = ProductEditViewModel(s, null)
         vm.setName("Dây mới")
         vm.applyTemplate(UnitTemplate.ROLL_METRE)
         vm.setRetailPrice("25.000")
         val p = s.get((vm.save() as SaveResult.Saved).id)!!
-        PriceTier.entries.forEach {
-            assertEquals(it.name, 25_000L, PriceResolver.price(p, "m", it))
-        }
+        assertEquals(1, p.prices.size)
+        assertEquals(PriceTier.RETAIL, p.prices.single().tier)
+        assertEquals(25_000L, PriceResolver.defaultPrice(p, "m"))
         assertEquals(0L, p.stockBase)
         assertNull(p.currentCost)
     }
 
     @Test
-    fun `a customised tier follows the retail price by its percentage`() = runTest {
+    fun `updating the single selling price replaces existing retail rule`() = runTest {
         val vm = ProductEditViewModel(InMemoryStore(), null)
         vm.setName("X")
         vm.applyTemplate(UnitTemplate.PIECE)
         vm.setRetailPrice("20.000")
-        vm.setTierPercent(PriceTier.CONTRACTOR, -1000)
         vm.setRetailPrice("30.000")
-        val rules = vm.state.value.prices.associate { it.tier to it.value }
-        assertEquals(30_000L, rules[PriceTier.RETAIL])
-        assertEquals(27_000L, rules[PriceTier.CONTRACTOR])
-        assertEquals(30_000L, rules[PriceTier.WALK_IN])
+        assertEquals(1, vm.state.value.prices.size)
+        assertEquals(30_000L, vm.state.value.prices.single().value)
     }
 
     @Test

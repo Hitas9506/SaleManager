@@ -21,7 +21,7 @@ enum class Role { USER, MODEL }
 sealed interface ModelPart {
     data class Text(val text: String) : ModelPart
     class Image(val jpeg: ByteArray) : ModelPart
-    data class FunctionCall(val name: String, val args: JsonObject) : ModelPart
+    data class FunctionCall(val name: String, val args: JsonObject, val rawModelContent: Any? = null) : ModelPart
     data class FunctionResponse(val name: String, val response: JsonObject) : ModelPart
 }
 
@@ -102,7 +102,7 @@ class ChatAgent(
                     is ModelReply.Calls -> {
                         history += ModelMessage(
                             Role.MODEL,
-                            reply.calls.map { ModelPart.FunctionCall(it.name, it.args) },
+                            reply.calls.map { ModelPart.FunctionCall(it.name, it.args, it.rawModelContent) },
                         )
                         val responses = mutableListOf<ModelPart>()
                         for (call in reply.calls) {
