@@ -22,30 +22,25 @@ fun escapeBuildConfig(value: String): String =
     value.replace("\\", "\\\\").replace("\"", "\\\"")
 
 android {
-    namespace = "com.example.hitasshop"
+    namespace = "com.example.salemanager"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.example.hitasshop"
+        applicationId = "com.example.salemanager"
         minSdk = 26
         targetSdk = 35
         versionCode = 1
         versionName = "1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-
-        val familyEmail = localOrGradleProp("FAMILY_EMAIL").ifBlank { localOrGradleProp("DEMO_EMAIL") }
-        val familyPassword = localOrGradleProp("FAMILY_PASSWORD").ifBlank { localOrGradleProp("DEMO_PASSWORD") }
-        buildConfigField("String", "FAMILY_EMAIL", "\"${escapeBuildConfig(familyEmail)}\"")
-        buildConfigField("String", "FAMILY_PASSWORD", "\"${escapeBuildConfig(familyPassword)}\"")
-        buildConfigField("String", "DEMO_EMAIL", "\"${escapeBuildConfig(familyEmail)}\"")
-        buildConfigField("String", "DEMO_PASSWORD", "\"${escapeBuildConfig(familyPassword)}\"")
     }
 
     buildTypes {
         debug {
+            isCrunchPngs = false
         }
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }

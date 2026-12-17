@@ -1,18 +1,110 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    function isMember(s) {
-      return request.auth != null
-        && exists(/databases/$(database)/documents/stores/$(s)/members/$(request.auth.uid));
+    function isSignedIn() {
+      return request.auth != null;
     }
+
+    function isAdmin() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/config/admin)
+        && get(/databases/$(database)/documents/config/admin).data.adminUid == request.auth.uid;
+    }
+
+    function isActiveUser() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.active == true;
+    }
+
+    function isMember(s) {
+      return isActiveUser()
+        && (s == request.auth.uid
+          || exists(/databases/$(database)/documents/stores/$(s)/members/$(request.auth.uid)));
+    }
+
+    function isValidStoreKeyFor(key, targetStoreId) {
+      return key is string
+        && key.size() > 0
+        && exists(/databases/$(database)/documents/store_keys/$(key))
+        && get(/databases/$(database)/documents/store_keys/$(key)).data.storeId == targetStoreId;
+    }
+
     function p(s, col, id) {
       return /databases/$(database)/documents/stores/$(s)/$(col)/$(id);
     }
 
+    // Single immutable Admin anchor: only the very first account can claim Admin.
+    match /config/admin {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn()
+        && !exists(/databases/$(database)/documents/config/admin)
+        && request.resource.data.adminUid == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    // Store Primary Keys: single-key get allowed for join validation; list restricted to Admin.
+    match /store_keys/{key} {
+      allow get: if true;
+      allow list: if isAdmin();
+      allow create: if isSignedIn() && (
+        isAdmin()
+        || (request.resource.data.ownerUid == request.auth.uid
+          && request.resource.data.storeId == request.auth.uid)
+      );
+      allow update: if isAdmin() || (isSignedIn() && resource.data.ownerUid == request.auth.uid);
+      allow delete: if isAdmin();
+    }
+
+    // Per-user account profiles & role management
+    match /users/{uid} {
+      allow read: if isSignedIn() && (request.auth.uid == uid || isAdmin());
+      allow create: if isSignedIn() && (
+        isAdmin()
+        || (
+          request.auth.uid == uid
+          && request.resource.data.uid == uid
+          && request.resource.data.active == true
+          && (
+            (
+              request.resource.data.storeId == uid
+              && (
+                request.resource.data.role == 'MEMBER'
+                || (
+                  request.resource.data.role == 'ADMIN'
+                  && !exists(/databases/$(database)/documents/config/admin)
+                )
+              )
+            )
+            || (
+              request.resource.data.role == 'MEMBER'
+              && isValidStoreKeyFor(request.resource.data.storeKey, request.resource.data.storeId)
+            )
+          )
+        )
+      );
+      allow update: if isAdmin() || (
+        isSignedIn()
+        && request.auth.uid == uid
+        && request.resource.data.role == resource.data.role
+        && request.resource.data.active == resource.data.active
+        && request.resource.data.storeId == resource.data.storeId
+      );
+      allow delete: if isAdmin() && uid != request.auth.uid;
+    }
+
+    // Strictly isolated per-store databases (shared by all active members of the same storeId)
     match /stores/{s} {
       match /members/{uid} {
-        allow read: if isMember(s);
-        allow write: if false;
+        allow read: if isSignedIn() && (request.auth.uid == uid || isAdmin());
+        allow create: if isSignedIn() && (
+          isAdmin()
+          || (request.auth.uid == s && request.auth.uid == uid)
+          || (request.auth.uid == uid
+            && isValidStoreKeyFor(request.resource.data.joinedViaKey, s))
+        );
+        allow update: if false;
+        allow delete: if isAdmin();
       }
       match /products/{id} {
         allow read, write: if isMember(s);
@@ -22,7 +114,7 @@ service cloud.firestore {
         allow create, update: if isMember(s)
           && request.resource.data.balance is number
           && request.resource.data.balance >= 0;
-        allow delete: if false;
+        allow delete: if isMember(s);
       }
       match /suppliers/{id} {
         allow read: if isMember(s);
@@ -34,12 +126,14 @@ service cloud.firestore {
       match /sales/{n} {
         allow read: if isMember(s);
         allow create: if isMember(s) && request.resource.data.number == n;
-        allow update, delete: if false;
+        allow update: if false;
+        allow delete: if isMember(s);
       }
       match /purchases/{n} {
         allow read: if isMember(s);
         allow create: if isMember(s) && request.resource.data.number == n;
-        allow update, delete: if false;
+        allow update: if false;
+        allow delete: if isMember(s);
       }
       match /payments/{id} {
         allow read: if isMember(s);
@@ -59,6 +153,12 @@ service cloud.firestore {
             && !exists(p(s, 'purchases', request.resource.data.refId))
             && existsAfter(p(s, 'purchases', request.resource.data.refId)))
         );
+        allow update, delete: if false;
+      }
+      match /events/{id} {
+        allow read: if isMember(s);
+        allow create: if isMember(s)
+          && request.resource.data.actorUid == request.auth.uid;
         allow update, delete: if false;
       }
     }

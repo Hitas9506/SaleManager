@@ -22,5 +22,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "HitasShop"
+rootProject.name = "sale-manager"
 include(":app")

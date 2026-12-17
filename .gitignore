@@ -1,11 +1,48 @@
+# Build & Gradle
 *.iml
-.gradle
-/local.properties
-/.idea
-.DS_Store
-/build
-/captures
-.externalNativeBuild
-.cxx
+.gradle/
+.kotlin/
+/build/
 app/build/
+.hitas-build/
+/captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+
+# Local & IDE
+/local.properties
+/.idea/
+.vscode/
+.DS_Store
+Thumbs.db
 .worktrees/
+.tmp.drivedownload/
+.tmp.driveupload/
+
+# Secrets, Firebase & Signing
+app/google-services.json
+.firebaserc
+.env
+.env.*
+*.jks
+*.keystore
+*.p12
+*.pem
+keystore.properties
+*service-account*.json
+*firebase-adminsdk*.json
+*-debug.log
+firestore-debug.log
+firebase-debug.log
+
+# Node & Dependencies
+node_modules/
+
+# AI Agent / Local Tooling / Scratch
+.agents/
+.claude/
+.superpowers/
+skills-lock.json
+graphify-out/
