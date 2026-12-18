@@ -1,10 +1,13 @@
 package com.example.salemanager.feature
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -21,6 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.compose.material3.SnackbarDuration
@@ -79,8 +83,10 @@ import com.example.salemanager.feature.slip.PendingSaleLines
 import com.example.salemanager.feature.slip.SlipScanScreen
 import com.example.salemanager.ui.components.FourTabCameraNavBar
 import com.example.salemanager.ui.components.FourTabs
+import com.example.salemanager.ui.components.NavMoreItem
 import com.example.salemanager.ui.components.ProvideGlassEnvironment
 import com.example.salemanager.ui.components.liquidGlassBackdrop
+import com.example.salemanager.ui.theme.HitasColors
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
@@ -206,7 +212,26 @@ internal fun StoreNavigationShell(
     }
 
     var selectionModeActive by remember { mutableStateOf(false) }
-    LaunchedEffect(route) { selectionModeActive = false }
+    var moreMenuExpanded by remember { mutableStateOf(false) }
+    LaunchedEffect(route) {
+        selectionModeActive = false
+        moreMenuExpanded = false
+    }
+    BackHandler(enabled = moreMenuExpanded) {
+        moreMenuExpanded = false
+    }
+    val navMoreItems = remember {
+        listOf(
+            NavMoreItem("debts", "Công nợ", "Sổ nợ & thu tiền", "debts", HitasColors.Warning),
+            NavMoreItem("csv", "Nhập file CSV", "Nhập nhanh từ CSV", "import/csv", HitasColors.Positive),
+            NavMoreItem("sale_scan", "Quét phiếu bán", "Chụp phiếu ra giỏ", "sale/scan", HitasColors.Accent),
+            NavMoreItem("purchase_scan", "Quét phiếu nhập", "Chụp hóa đơn nhập", "purchase/scan", HitasColors.Info),
+            NavMoreItem("purchase", "Nhập hàng", "Tạo phiếu nhập kho", "purchase", HitasColors.Positive),
+            NavMoreItem("invoices", "Hóa đơn bán", "Lịch sử bán hàng", "invoices", HitasColors.Accent),
+            NavMoreItem("purchases", "Phiếu nhập", "Lịch sử nhập hàng", "purchases", HitasColors.Info),
+            NavMoreItem("settings", "Cài đặt", "VietQR & giao diện", "settings", HitasColors.InkMuted),
+        )
+    }
 
     ProvideGlassEnvironment(hazeState = hazeState, backdropHazeState = backdropHazeState) {
         CompositionLocalProvider(
@@ -486,6 +511,18 @@ internal fun StoreNavigationShell(
             )
 
             if (route in topRoutes) {
+                if (moreMenuExpanded) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.Black.copy(alpha = 0.22f))
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                onClick = { moreMenuExpanded = false },
+                            ),
+                    )
+                }
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
@@ -493,14 +530,24 @@ internal fun StoreNavigationShell(
                         .padding(end = 16.dp, bottom = 96.dp),
                 ) {
                     AssistantFab(
-                        visible = !selectionModeActive && route != "sale" && route != "sale/scan" && route != "purchase/scan",
+                        visible = !selectionModeActive && !moreMenuExpanded && route != "sale" && route != "sale/scan" && route != "purchase/scan",
                         onClick = { navController.navigate("assistant") },
                     )
                 }
                 FourTabCameraNavBar(
                     currentRoute = route,
-                    onSelectRoute = navigateToTab,
+                    onSelectRoute = { target ->
+                        if (target in topRoutes) {
+                            navigateToTab(target)
+                        } else {
+                            navController.navigate(target) { launchSingleTop = true }
+                        }
+                    },
                     onCameraClick = { navController.navigate("assistant/camera") },
+                    moreExpanded = moreMenuExpanded,
+                    onToggleMore = { moreMenuExpanded = !moreMenuExpanded },
+                    moreItems = navMoreItems,
+                    onDismissMore = { moreMenuExpanded = false },
                     modifier = Modifier.align(Alignment.BottomCenter),
                 )
             }

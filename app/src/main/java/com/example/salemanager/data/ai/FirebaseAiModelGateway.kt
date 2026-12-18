@@ -33,49 +33,80 @@ class FirebaseAiModelGateway(
         system: String,
         history: List<ModelMessage>,
         tools: List<ToolSpec>,
-    ): Result<ModelReply> = try {
+    ): Result<ModelReply> {
+        return try {
         val modelTools = if (tools.isEmpty()) {
             null
         } else {
             listOf(Tool.functionDeclarations(tools.map { it.toDeclaration() }))
         }
+        val contents: List<Content> = history.map { it.toContent() }
+        val candidates = (listOf(modelName) + AssistantConfig.FALLBACK_MODELS).distinct()
+        var lastError: Exception? = null
+        for (targetModel in candidates) {
+            try {
+                return Result.success(generateWithModel(targetModel, system, contents, modelTools))
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                lastError = e
+                val mapped = FailureMapper.map(e)
+                if (mapped == AssistantFailure.Offline || mapped == AssistantFailure.Unauthorized) {
+                    throw e
+                }
+                if (com.example.salemanager.BuildConfig.DEBUG) {
+                    android.util.Log.w("SaleManagerAI", "Model $targetModel failed ($mapped), trying next fallback")
+                }
+            }
+        }
+        throw lastError ?: IllegalStateException("No AI model available")
+    } catch (tce: TimeoutCancellationException) {
+        if (com.example.salemanager.BuildConfig.DEBUG) {
+            android.util.Log.e("SaleManagerAI", "FirebaseAiModelGateway.generate timeout (model=$modelName)", tce)
+        }
+        Result.failure(ModelException(AssistantFailure.Timeout, tce))
+    } catch (ce: CancellationException) {
+        throw ce
+    } catch (e: Exception) {
+        if (com.example.salemanager.BuildConfig.DEBUG) {
+            android.util.Log.e("SaleManagerAI", "FirebaseAiModelGateway.generate failed (model=$modelName)", e)
+        }
+        Result.failure(ModelException(FailureMapper.map(e), e))
+    }
+    }
+
+    private suspend fun generateWithModel(
+        targetModel: String,
+        system: String,
+        contents: List<Content>,
+        modelTools: List<Tool>?,
+    ): ModelReply {
         val model = Firebase.ai(backend = GenerativeBackend.googleAI()).generativeModel(
-            modelName = modelName,
+            modelName = targetModel,
             systemInstruction = content { text(system) },
             tools = modelTools,
         )
-        val contents: List<Content> = history.map { it.toContent() }
         val response = withTimeout(AssistantConfig.REQUEST_TIMEOUT_MS) {
             model.generateContent(contents)
         }
         val calls = response.functionCalls
         if (com.example.salemanager.BuildConfig.DEBUG) {
-            android.util.Log.d("HitasAI", "FirebaseAiModelGateway.generate ok (model=$modelName, calls=${calls.size}, textLen=${response.text?.length ?: 0})")
+            android.util.Log.d("SaleManagerAI", "FirebaseAiModelGateway.generate ok (model=$targetModel, calls=${calls.size}, textLen=${response.text?.length ?: 0})")
         }
-        if (calls.isNotEmpty()) {
+        return if (calls.isNotEmpty()) {
             val modelContent = response.candidates.firstOrNull()?.content
-            Result.success(
-                ModelReply.Calls(
-                    calls.mapIndexed { idx, call ->
-                        ToolCall(
-                            name = call.name,
-                            args = JsonObject(call.args),
-                            rawModelContent = if (idx == 0) modelContent else null,
-                        )
-                    },
-                ),
+            ModelReply.Calls(
+                calls.mapIndexed { idx, call ->
+                    ToolCall(
+                        name = call.name,
+                        args = JsonObject(call.args),
+                        rawModelContent = if (idx == 0) modelContent else null,
+                    )
+                },
             )
         } else {
-            Result.success(ModelReply.Text(response.text.orEmpty()))
+            ModelReply.Text(response.text.orEmpty())
         }
-    } catch (tce: TimeoutCancellationException) {
-        android.util.Log.e("HitasAI", "FirebaseAiModelGateway.generate timeout (model=$modelName)", tce)
-        Result.failure(ModelException(AssistantFailure.Timeout, tce))
-    } catch (ce: CancellationException) {
-        throw ce
-    } catch (e: Exception) {
-        android.util.Log.e("HitasAI", "FirebaseAiModelGateway.generate failed (model=$modelName)", e)
-        Result.failure(ModelException(FailureMapper.map(e), e))
     }
 
     private fun ToolSpec.toDeclaration(): FunctionDeclaration {

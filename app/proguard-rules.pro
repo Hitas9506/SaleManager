@@ -17,3 +17,7 @@
     @com.google.firebase.firestore.PropertyName <fields>;
     @com.google.firebase.firestore.PropertyName <methods>;
 }
+
+# Domain models & background sync service
+-keep class com.example.salemanager.domain.model.** { *; }
+-keep class com.example.salemanager.core.StoreSyncService { *; }

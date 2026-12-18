@@ -186,7 +186,7 @@ fun HitasSnackbarHost(
                     val shape = RoundedCornerShape(22.dp)
                     Surface(
                         shape = shape,
-                        color = if (isLiquidGlass) Color(0xF5FFFFFF) else HitasColors.Surface,
+                        color = if (isLiquidGlass) HitasColors.GlassOpaqueSurface else HitasColors.Surface,
                         border = BorderStroke(
                             width = 1.dp,
                             color = if (isLiquidGlass) HitasColors.GlassBorder else HitasColors.Border,

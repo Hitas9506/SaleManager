@@ -1,5 +1,6 @@
 package com.example.salemanager.feature.sale
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,18 +11,21 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -29,11 +33,16 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -47,12 +56,14 @@ import com.example.salemanager.domain.SaleDraftLine
 import com.example.salemanager.domain.VndFormat
 import com.example.salemanager.domain.catalog.StockFilter
 import com.example.salemanager.core.AppNotificationBus
+import com.example.salemanager.domain.model.Product
 import com.example.salemanager.feature.purchase.SubmitResult
 import com.example.salemanager.feature.slip.PendingSaleLines
 import com.example.salemanager.ui.components.ActiveFilterStrip
 import com.example.salemanager.ui.components.CatalogFilterSheet
 import com.example.salemanager.ui.components.FilterActionButton
 import com.example.salemanager.ui.components.GlassCircleButton
+import com.example.salemanager.ui.components.GlassDialogContainer
 import com.example.salemanager.ui.components.HitasCard
 import com.example.salemanager.ui.components.HitasDropdownMenu
 import com.example.salemanager.ui.components.HitasDropdownMenuItem
@@ -60,9 +71,14 @@ import com.example.salemanager.ui.components.LocalHazeState
 import com.example.salemanager.ui.components.LocalOpenInvoices
 import com.example.salemanager.ui.components.LocalOpenPurchases
 import com.example.salemanager.ui.components.OutlinedPillButton
+import com.example.salemanager.ui.components.ProductImageStore
 import com.example.salemanager.ui.components.SearchField
+import com.example.salemanager.ui.theme.GlassTokens
 import com.example.salemanager.ui.theme.HitasColors
 import dev.chrisbanes.haze.hazeSource
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 
 @Composable
@@ -80,6 +96,7 @@ fun SaleScreen(
     var lastSavedNumber by remember { mutableStateOf<String?>(null) }
     var menuOpen by remember { mutableStateOf(false) }
     var filterOpen by remember { mutableStateOf(false) }
+    var locationPreviewProduct by remember { mutableStateOf<Product?>(null) }
 
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, pendingSaleLines) {
@@ -268,6 +285,7 @@ fun SaleScreen(
                             onUnit = { unitId ->
                                 item.cartLineIndex?.let { viewModel.setLineUnit(it, unitId) }
                             },
+                            onAvatarClick = { locationPreviewProduct = item.product },
                         )
                     }
                 }
@@ -351,6 +369,114 @@ fun SaleScreen(
                     )
                 )
             },
+        )
+    }
+
+    locationPreviewProduct?.let { product ->
+        ProductLocationPreviewDialog(
+            product = product,
+            onDismiss = { locationPreviewProduct = null },
+        )
+    }
+}
+
+@Composable
+private fun ProductLocationPreviewDialog(
+    product: Product,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    val locationBitmap by produceState<ImageBitmap?>(
+        initialValue = null,
+        product.id,
+        product.locationImageKey,
+    ) {
+        value = withContext(Dispatchers.IO) {
+            ProductImageStore.loadLocationBitmap(context, product.id)
+        }
+    }
+    val hasLocationText = product.location.isNotBlank()
+
+    GlassDialogContainer(onDismissRequest = onDismiss) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = product.name,
+                style = MaterialTheme.typography.titleLarge.copy(
+                    fontWeight = FontWeight.Bold,
+                    color = HitasColors.Ink,
+                ),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (product.category.isNotBlank()) {
+                Text(
+                    text = product.category,
+                    style = MaterialTheme.typography.bodySmall.copy(color = HitasColors.InkMuted),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+
+        val bmp = locationBitmap
+        if (bmp != null) {
+            Image(
+                bitmap = bmp,
+                contentDescription = "Ảnh vị trí ${product.name}",
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 160.dp, max = 300.dp)
+                    .clip(GlassTokens.InnerCardShape)
+                    .background(HitasColors.DarkImageBg),
+            )
+        } else {
+            Surface(
+                shape = GlassTokens.InnerCardShape,
+                color = HitasColors.SurfaceMuted,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 28.dp, horizontal = 16.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "Chưa có ảnh vị trí sản phẩm",
+                        style = MaterialTheme.typography.bodyMedium.copy(color = HitasColors.InkMuted),
+                    )
+                }
+            }
+        }
+
+        Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = if (hasLocationText) HitasColors.AccentTint else HitasColors.SurfaceMuted,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = "Vị trí trong tiệm",
+                    style = MaterialTheme.typography.labelSmall.copy(color = HitasColors.InkMuted),
+                )
+                Text(
+                    text = if (hasLocationText) product.location else "Chưa ghi mô tả vị trí",
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontWeight = FontWeight.Bold,
+                        color = if (hasLocationText) HitasColors.Accent else HitasColors.InkMuted,
+                    ),
+                )
+            }
+        }
+
+        OutlinedPillButton(
+            text = "Đóng",
+            onClick = onDismiss,
+            modifier = Modifier.fillMaxWidth(),
         )
     }
 }

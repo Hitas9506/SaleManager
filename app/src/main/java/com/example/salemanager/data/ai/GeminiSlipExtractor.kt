@@ -21,8 +21,50 @@ class GeminiSlipExtractor(
         } else {
             "Đọc phiếu hàng viết tay trong ảnh và trả JSON đúng cấu trúc."
         }
+        val candidates = (listOf(modelName) + AssistantConfig.FALLBACK_MODELS).distinct()
+        var body = ""
+        var lastError: Exception? = null
+        for (targetModel in candidates) {
+            try {
+                body = extractWithModel(targetModel, sysPrompt, userText, jpeg)
+                lastError = null
+                break
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                lastError = e
+                val mapped = FailureMapper.map(e)
+                if (mapped == AssistantFailure.Offline || mapped == AssistantFailure.Unauthorized) {
+                    throw e
+                }
+            }
+        }
+        if (lastError != null) throw lastError
+        if (com.example.salemanager.BuildConfig.DEBUG) {
+            android.util.Log.d("SaleManagerAI", "GeminiSlipExtractor raw (${body.length} chars): ${body.take(300)}")
+        }
+        if (body.isEmpty()) {
+            Result.failure(IllegalStateException("AI không trả về dữ liệu phiếu"))
+        } else {
+            Result.success(body)
+        }
+    } catch (ce: CancellationException) {
+        throw ce
+    } catch (e: Exception) {
+        if (com.example.salemanager.BuildConfig.DEBUG) {
+            android.util.Log.e("SaleManagerAI", "GeminiSlipExtractor.extract failed (model=$modelName, mode=$mode)", e)
+        }
+        Result.failure(IllegalStateException(friendlyMessage(FailureMapper.map(e)), e))
+    }
+
+    private suspend fun extractWithModel(
+        targetModel: String,
+        sysPrompt: String,
+        userText: String,
+        jpeg: ByteArray,
+    ): String {
         val model = Firebase.ai(backend = GenerativeBackend.googleAI()).generativeModel(
-            modelName = modelName,
+            modelName = targetModel,
             systemInstruction = content { text(sysPrompt) },
             generationConfig = generationConfig {
                 responseMimeType = "application/json"
@@ -35,20 +77,7 @@ class GeminiSlipExtractor(
         val response = withTimeout(AssistantConfig.REQUEST_TIMEOUT_MS) {
             model.generateContent(prompt)
         }
-        val body = response.text?.trim().orEmpty()
-        if (com.example.salemanager.BuildConfig.DEBUG) {
-            android.util.Log.d("HitasAI", "GeminiSlipExtractor raw (${body.length} chars): ${body.take(300)}")
-        }
-        if (body.isEmpty()) {
-            Result.failure(IllegalStateException("AI không trả về dữ liệu phiếu"))
-        } else {
-            Result.success(body)
-        }
-    } catch (ce: CancellationException) {
-        throw ce
-    } catch (e: Exception) {
-        android.util.Log.e("HitasAI", "GeminiSlipExtractor.extract failed (model=$modelName, mode=$mode)", e)
-        Result.failure(IllegalStateException(friendlyMessage(FailureMapper.map(e)), e))
+        return response.text?.trim().orEmpty()
     }
 
     private fun friendlyMessage(failure: AssistantFailure): String = when (failure) {

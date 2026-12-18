@@ -35,10 +35,13 @@ android {
     }
 
     buildTypes {
+        val appCheckDebugToken = localOrGradleProp("APP_CHECK_DEBUG_TOKEN")
         debug {
             isCrunchPngs = false
+            buildConfigField("String", "APP_CHECK_DEBUG_TOKEN", "\"${escapeBuildConfig(appCheckDebugToken)}\"")
         }
         release {
+            buildConfigField("String", "APP_CHECK_DEBUG_TOKEN", "\"\"")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")

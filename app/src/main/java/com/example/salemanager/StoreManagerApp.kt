@@ -17,7 +17,7 @@ class StoreManagerApp : Application() {
     override fun onCreate() {
         super.onCreate()
         FirebaseApp.initializeApp(this)
-        AppCheckInstaller.install()
+        AppCheckInstaller.install(this)
         val db = FirebaseFirestore.getInstance()
         db.firestoreSettings = firestoreSettings {
             setLocalCacheSettings(persistentCacheSettings {})

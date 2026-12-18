@@ -18,6 +18,7 @@ object HitasColors {
     val Glass = Color(0xFFFFFFFF).copy(alpha = 0.56f)
     val GlassStrong = Color(0xFFFFFFFF).copy(alpha = 0.70f)
     val GlassActivePill = Color(0xFFFFFFFF).copy(alpha = 0.95f)
+    val GlassOpaqueSurface = Color(0xF7FFFFFF)
     val GlassBorder = Color(0xFFFFFFFF).copy(alpha = 0.90f)
     val GlassSpecularTop = Color(0xFFFFFFFF).copy(alpha = 0.96f)
     val GlassSpecularMid = Color(0xFFFFFFFF).copy(alpha = 0.34f)

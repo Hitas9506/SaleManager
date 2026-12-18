@@ -68,6 +68,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.salemanager.domain.VndFormat
+import com.example.salemanager.domain.assistant.AssistantFailure
 import com.example.salemanager.ui.components.ArrowUpVector
 import com.example.salemanager.ui.components.CameraLineVector
 import com.example.salemanager.ui.components.CategorySwatch
@@ -584,15 +585,28 @@ private fun AssistantChatBlock(
                 color = HitasColors.WarningTint,
                 modifier = Modifier.fillMaxWidth(0.92f),
             ) {
-                Text(
-                    text = item.text,
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        fontSize = 14.sp,
-                        color = HitasColors.OnWarningTint,
-                        fontWeight = FontWeight.Medium,
-                    ),
+                Column(
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                )
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        text = item.text,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = 14.sp,
+                            color = HitasColors.OnWarningTint,
+                            fontWeight = FontWeight.Medium,
+                        ),
+                    )
+                    failureHint(item.failure)?.let { hint ->
+                        Text(
+                            text = hint,
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontSize = 12.5.sp,
+                                color = HitasColors.InkMuted,
+                            ),
+                        )
+                    }
+                }
             }
         } else {
             Surface(
@@ -837,4 +851,15 @@ private fun AssistantChatBlock(
             }
         }
     }
+}
+
+private fun failureHint(failure: AssistantFailure?): String? = when (failure) {
+    AssistantFailure.Offline -> "Không có kết nối mạng. Kiểm tra Wi-Fi hoặc 4G rồi thử lại."
+    AssistantFailure.Timeout -> "Máy chủ AI phản hồi quá lâu. Vui lòng thử lại sau ít giây."
+    AssistantFailure.RateLimited -> "Máy chủ AI đang quá tải lượt gọi. Vui lòng thử lại sau ít phút."
+    AssistantFailure.Unauthorized -> "Dịch vụ AI bị từ chối quyền (kiểm tra đã bật Firebase AI Logic và đã thêm App Check Debug Token trên Firebase Console)."
+    AssistantFailure.InvalidResponse -> "Phản hồi AI không hợp lệ hoặc bị bộ lọc an toàn chặn. Hãy diễn đạt lại ngắn gọn hơn."
+    is AssistantFailure.Server -> "Máy chủ AI đang gặp sự cố tạm thời. Vui lòng thử lại sau."
+    is AssistantFailure.Unknown -> failure.message?.takeIf { it.isNotBlank() }?.let { "Chi tiết: $it" }
+    null -> null
 }

@@ -35,7 +35,11 @@ object FailureMapper {
                 is ConnectException,
                 -> return AssistantFailure.Offline
                 is QuotaExceededException -> return AssistantFailure.RateLimited
-                is ServerException -> return AssistantFailure.Server(null)
+                is ServerException -> return if (cursor.message?.contains("app check", ignoreCase = true) == true) {
+                    AssistantFailure.Unauthorized
+                } else {
+                    AssistantFailure.Server(null)
+                }
                 is InvalidAPIKeyException,
                 is ServiceDisabledException,
                 is UnsupportedUserLocationException,

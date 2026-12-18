@@ -140,7 +140,7 @@ class NavigationTabsTest {
     @Test
     fun fourTabsAndAppOpensOnOverviewFirst() {
         mountShell()
-        listOf("tab_overview", "tab_sale", "tab_stock", "tab_debts").forEach {
+        listOf("tab_overview", "tab_sale", "tab_stock", "tab_more").forEach {
             rule.onNodeWithTag(it).assertIsDisplayed()
         }
         rule.onNodeWithTag("overview_screen").assertIsDisplayed()
@@ -161,10 +161,13 @@ class NavigationTabsTest {
         rule.onNodeWithTag("assistant_fab").assertIsDisplayed()
         rule.onNodeWithTag("tab_sale").performClick()
         rule.onNodeWithTag("assistant_fab").assertDoesNotExist()
-        listOf("tab_stock", "tab_debts", "tab_overview").forEach { tab ->
+        listOf("tab_stock", "tab_overview").forEach { tab ->
             rule.onNodeWithTag(tab).performClick()
             rule.onNodeWithTag("assistant_fab").assertIsDisplayed()
         }
+        rule.onNodeWithTag("tab_more").performClick()
+        rule.onNodeWithTag("more_item_debts").performClick()
+        rule.onNodeWithTag("assistant_fab").assertIsDisplayed()
     }
 
     @Test
@@ -172,7 +175,8 @@ class NavigationTabsTest {
         mountShell()
         rule.onNodeWithTag("tab_stock").performClick()
         rule.onNodeWithTag("product_list").assertIsDisplayed()
-        rule.onNodeWithTag("tab_debts").performClick()
+        rule.onNodeWithTag("tab_more").performClick()
+        rule.onNodeWithTag("more_item_debts").performClick()
         rule.onNodeWithTag("party_list").assertIsDisplayed()
     }
 

@@ -87,7 +87,11 @@ fun CatalogRow(
                     .clip(GlassTokens.InnerCardShape)
                     .then(
                         if (onAvatarClick != null) {
-                            Modifier.clickable(role = Role.Checkbox, onClick = onAvatarClick)
+                            Modifier.clickable(
+                                role = if (selectionMode) Role.Checkbox else Role.Button,
+                                onClickLabel = if (selectionMode) "Chọn ${item.product.name}" else "Xem vị trí ${item.product.name}",
+                                onClick = onAvatarClick,
+                            )
                         } else {
                             Modifier
                         },
