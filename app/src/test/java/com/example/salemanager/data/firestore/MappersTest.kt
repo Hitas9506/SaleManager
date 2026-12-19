@@ -1,5 +1,6 @@
 package com.example.salemanager.data.firestore
 
+import com.example.salemanager.data.firestore.Mappers.toDetailsMap
 import com.example.salemanager.data.firestore.Mappers.toMap
 import com.example.salemanager.domain.Fixtures
 import org.junit.Assert.assertEquals
@@ -27,5 +28,12 @@ class MappersTest {
     fun `product without aliases field reads as empty list`() {
         val p = Mappers.toProduct("p1", mapOf("name" to "Cũ"))
         assertEquals(emptyList<String>(), p.aliases)
+    }
+
+    @Test
+    fun `product toDetailsMap includes aliases so updateDetails persists them`() {
+        val p = Fixtures.wire().copy(aliases = listOf("dd 2.5", "dây nguồn"))
+        val details = p.toDetailsMap()
+        assertEquals(listOf("dd 2.5", "dây nguồn"), details["aliases"])
     }
 }

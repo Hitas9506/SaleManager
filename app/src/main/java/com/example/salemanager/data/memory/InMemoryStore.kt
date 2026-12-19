@@ -94,6 +94,7 @@ class InMemoryStore :
                     specs = product.specs,
                     prices = product.prices,
                     location = product.location,
+                    aliases = product.aliases,
                     imageKey = product.imageKey,
                     locationImageKey = product.locationImageKey,
                 )

@@ -4,6 +4,8 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.salemanager.domain.PriceResolver
+import com.example.salemanager.domain.TextFold
+import com.example.salemanager.domain.catalog.AliasGenerator
 import com.example.salemanager.domain.catalog.TierPricing
 import com.example.salemanager.domain.catalog.UnitTemplate
 import com.example.salemanager.domain.import.MoneyParser
@@ -29,6 +31,7 @@ data class ProductEditState(
     val location: String = "",
     val imageKey: String = "",
     val locationImageKey: String = "",
+    val aliases: List<String> = emptyList(),
     val units: List<UnitDef> = emptyList(),
     val purchaseUnitId: String = "",
     val prices: List<PriceRule> = emptyList(),
@@ -62,6 +65,7 @@ class ProductEditViewModel(
 
     private var existing: Product? = null
     private var customTiers = mutableMapOf<PriceTier, Int>()
+    private val removedAutoAliases = mutableSetOf<String>()
     private val _state = MutableStateFlow(ProductEditState())
     val state: StateFlow<ProductEditState> = _state.asStateFlow()
 
@@ -78,6 +82,7 @@ class ProductEditViewModel(
                         location = p.location,
                         imageKey = p.imageKey,
                         locationImageKey = p.locationImageKey,
+                        aliases = p.aliases,
                         units = p.units,
                         purchaseUnitId = p.purchaseUnitId,
                         prices = p.prices,
@@ -94,6 +99,35 @@ class ProductEditViewModel(
     fun setLocation(value: String) = _state.update { it.copy(location = value, error = null) }
     fun setImageKey(value: String) = _state.update { it.copy(imageKey = value, error = null) }
     fun setLocationImageKey(value: String) = _state.update { it.copy(locationImageKey = value, error = null) }
+
+    fun addAliases(raw: String) {
+        val parts = raw.split(',', '\n').map { it.trim() }.filter { it.isNotEmpty() }
+        if (parts.isEmpty()) return
+        _state.update { s ->
+            val foldedName = TextFold.fold(s.name)
+            val seen = s.aliases.map { TextFold.fold(it) }.toMutableSet().apply { add(foldedName) }
+            val next = s.aliases.toMutableList()
+            for (part in parts) {
+                val folded = TextFold.fold(part)
+                removedAutoAliases.remove(folded)
+                if (seen.add(folded)) {
+                    next += part
+                }
+            }
+            s.copy(aliases = next, error = null)
+        }
+    }
+
+    fun removeAlias(alias: String) {
+        val folded = TextFold.fold(alias)
+        removedAutoAliases.add(folded)
+        _state.update { s ->
+            s.copy(
+                aliases = s.aliases.filterNot { TextFold.fold(it) == folded },
+                error = null,
+            )
+        }
+    }
 
     fun applyTemplate(t: UnitTemplate) {
         customTiers.clear()
@@ -244,6 +278,13 @@ class ProductEditViewModel(
             return invalid("Quy tắc giá không hợp lệ")
         }
 
+        val finalAliases = AliasGenerator.mergeAliases(
+            productName = trimmedName,
+            userAliases = s.aliases,
+            includeAuto = true,
+            excludedFolded = removedAutoAliases,
+        )
+
         val base = existing
         val id = if (base != null) {
             val product = base.copy(
@@ -252,6 +293,7 @@ class ProductEditViewModel(
                 location = s.location.trim(),
                 imageKey = s.imageKey.trim(),
                 locationImageKey = s.locationImageKey.trim(),
+                aliases = finalAliases,
                 units = s.units,
                 purchaseUnitId = s.purchaseUnitId,
                 prices = s.prices,
@@ -266,6 +308,7 @@ class ProductEditViewModel(
                 location = s.location.trim(),
                 imageKey = s.imageKey.trim(),
                 locationImageKey = s.locationImageKey.trim(),
+                aliases = finalAliases,
                 units = s.units,
                 purchaseUnitId = s.purchaseUnitId,
                 stockBase = 0L,

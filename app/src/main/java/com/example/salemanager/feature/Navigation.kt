@@ -29,7 +29,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
+import com.example.salemanager.BuildConfig
 import com.example.salemanager.core.AppNotificationBus
+import com.example.salemanager.core.AppUpdateInfo
+import com.example.salemanager.core.AppUpdateManager
+import com.example.salemanager.feature.update.AppUpdateDialog
 import com.example.salemanager.ui.components.HitasSnackbarHost
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
@@ -213,6 +217,24 @@ internal fun StoreNavigationShell(
 
     var selectionModeActive by remember { mutableStateOf(false) }
     var moreMenuExpanded by remember { mutableStateOf(false) }
+    var availableUpdate by remember { mutableStateOf<AppUpdateInfo?>(null) }
+
+    LaunchedEffect(currentUser?.uid) {
+        if (currentUser != null) {
+            AppUpdateManager.fetchLatest().onSuccess { info ->
+                if (info != null && info.isNewerThan(BuildConfig.VERSION_CODE)) {
+                    availableUpdate = info
+                }
+            }
+        }
+    }
+
+    availableUpdate?.let { info ->
+        AppUpdateDialog(
+            info = info,
+            onDismiss = { availableUpdate = null },
+        )
+    }
     LaunchedEffect(route) {
         selectionModeActive = false
         moreMenuExpanded = false

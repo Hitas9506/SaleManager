@@ -38,6 +38,23 @@ object ProductMatcher {
         "on" to listOf("ong", "nuoc"),
         "cb" to listOf("cb", "aptomat"),
         "at" to listOf("aptomat"),
+        "bkd" to listOf("bang", "keo", "dien"),
+        "bkt" to listOf("bang", "keo", "trong"),
+        "bkn" to listOf("bang", "keo", "nano"),
+        "bkx" to listOf("bang", "keo", "xop"),
+        "dn" to listOf("day", "nguon"),
+        "vbt" to listOf("vit", "ban", "ton"),
+        "bl" to listOf("ban", "le"),
+        "ks" to listOf("keo", "silicon"),
+        "ke" to listOf("ke", "goc"),
+        "cl" to listOf("co", "loi"),
+        "tl" to listOf("te", "loi"),
+        "cn" to listOf("co", "nhua"),
+        "tn" to listOf("te", "nhua"),
+        "vc" to listOf("van", "cau"),
+        "mn" to listOf("mang", "nong"),
+        "ov" to listOf("oc", "vit"),
+        "btd" to listOf("bang", "tan", "dien"),
     )
 
     private data class IndexedProduct(
@@ -157,12 +174,20 @@ object ProductMatcher {
         }
 
         var score = maxOf(rawJaccard, expandedScore)
-        if (score > 0.0) {
-            val qNums = rawQueryTokens.filter { it.any(Char::isDigit) }.toSet()
-            val lNums = labelTokens.filter { it.any(Char::isDigit) }.toSet()
-            if (qNums.isNotEmpty() && lNums.isNotEmpty() && qNums.none { it in lNums }) {
-                score *= 0.35
-            }
+        val expSet = expandedTokens.toSet()
+        val qNums = rawQueryTokens.filter { it.any(Char::isDigit) }.toSet()
+        val lNums = labelTokens.filter { it.any(Char::isDigit) }.toSet()
+        val hasNumericConflict = qNums.isNotEmpty() && lNums.isNotEmpty() && qNums.none { it in lNums }
+
+        // Stored-label containment boost: e.g., "băng keo điện nano" matches stored "băng keo điện"
+        // without creating a duplicate product, provided there is no numeric spec conflict.
+        if (lSet.size >= 2 && lSet.all { it in expSet } && !hasNumericConflict) {
+            val containment = 0.80 + 0.12 * (lSet.size.toDouble() / expSet.size.toDouble())
+            score = maxOf(score, containment)
+        }
+
+        if (score > 0.0 && hasNumericConflict) {
+            score *= 0.35
         }
         return score
     }

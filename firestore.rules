@@ -43,6 +43,12 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    // In-app update metadata: signed-in users check for newer APK; only Admin publishes.
+    match /config/app_update {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
     // Store Primary Keys: single-key get allowed for join validation; list restricted to Admin.
     match /store_keys/{key} {
       allow get: if true;

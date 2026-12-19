@@ -96,4 +96,25 @@ class ProductMatcherTest {
         val ranked = ProductMatcher.rank("dd 1.5", listOf(wire25))
         assertTrue(ranked.isEmpty() || ranked.first().score < 0.5)
     }
+
+    @Test
+    fun `matches product with extra supplier words like bang keo dien nano`() {
+        val tape = wire.copy(id = "p_tape", name = "Băng keo điện", aliases = emptyList())
+        val match = ProductMatcher.rank("băng keo điện nano", listOf(tape)).single()
+        assertEquals("p_tape", match.product.id)
+        assertTrue("Expected score >= 0.80 but was ${match.score}", match.score >= 0.80)
+
+        val abbr = ProductMatcher.rank("bkd", listOf(tape)).single()
+        assertEquals("p_tape", abbr.product.id)
+        assertTrue("Expected score >= 0.80 but was ${abbr.score}", abbr.score >= 0.80)
+    }
+
+    @Test
+    fun `exact match ranks 1_0 above shorter subset match`() {
+        val tape = wire.copy(id = "p_tape", name = "Băng keo điện", aliases = emptyList())
+        val tape3m = wire.copy(id = "p_3m", name = "Băng keo điện 3M", aliases = emptyList())
+        val ranked = ProductMatcher.rank("Băng keo điện 3M", listOf(tape, tape3m))
+        assertEquals("p_3m", ranked.first().product.id)
+        assertEquals(1.0, ranked.first().score, 1e-9)
+    }
 }

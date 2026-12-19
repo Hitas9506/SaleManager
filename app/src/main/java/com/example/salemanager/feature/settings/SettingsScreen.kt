@@ -56,8 +56,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.salemanager.BuildConfig
+import com.example.salemanager.core.AppUpdateInfo
+import com.example.salemanager.core.AppUpdateManager
 import com.example.salemanager.domain.QrCodeEncoder
 import com.example.salemanager.domain.VietQr
+import com.example.salemanager.feature.update.AppUpdateDialog
+import com.example.salemanager.feature.update.PublishUpdateDialog
+import com.example.salemanager.ui.components.OutlinedPillButton
 import com.example.salemanager.ui.components.GlassCircleButton
 import com.example.salemanager.ui.components.GlassSurface
 import com.example.salemanager.domain.model.UserRole
@@ -93,6 +99,9 @@ fun SettingsScreen(
     val onOpenAdminAccounts = LocalOpenAdminAccounts.current
     val existing = remember { BankSettingsPrefs.load(context) }
     var confirmSignOut by remember { mutableStateOf(false) }
+    var checkingUpdate by remember { mutableStateOf(false) }
+    var foundUpdate by remember { mutableStateOf<AppUpdateInfo?>(null) }
+    var showPublishUpdate by remember { mutableStateOf(false) }
 
     var selectedBank by remember {
         mutableStateOf(
@@ -451,6 +460,49 @@ fun SettingsScreen(
                     }
                 },
             )
+
+            HitasCard {
+                Text(
+                    text = "Phiên bản & Cập nhật",
+                    style = MaterialTheme.typography.titleMedium.copy(color = HitasColors.Ink),
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "Phiên bản hiện tại: v${BuildConfig.VERSION_NAME} (mã ${BuildConfig.VERSION_CODE})",
+                    style = MaterialTheme.typography.bodySmall.copy(color = HitasColors.InkMuted),
+                )
+                Spacer(Modifier.height(12.dp))
+                OutlinedPillButton(
+                    text = if (checkingUpdate) "Đang kiểm tra..." else "Kiểm tra cập nhật",
+                    onClick = {
+                        if (checkingUpdate) return@OutlinedPillButton
+                        checkingUpdate = true
+                        scope.launch {
+                            val res = AppUpdateManager.fetchLatest()
+                            checkingUpdate = false
+                            res.onSuccess { info ->
+                                if (info != null && info.isNewerThan(BuildConfig.VERSION_CODE)) {
+                                    foundUpdate = info
+                                } else {
+                                    snackbarHostState.currentSnackbarData?.dismiss()
+                                    snackbarHostState.showSnackbar("Bạn đang dùng phiên bản mới nhất (v${BuildConfig.VERSION_NAME})")
+                                }
+                            }.onFailure {
+                                snackbarHostState.currentSnackbarData?.dismiss()
+                                snackbarHostState.showSnackbar("Không thể kiểm tra cập nhật. Kiểm tra kết nối mạng.")
+                            }
+                        }
+                    },
+                )
+                if (currentUser?.role == UserRole.ADMIN) {
+                    Spacer(Modifier.height(8.dp))
+                    HitasTintedButton(
+                        text = "Phát hành bản cập nhật mới (Admin)",
+                        tintColor = HitasColors.Accent,
+                        onClick = { showPublishUpdate = true },
+                    )
+                }
+            }
             Spacer(Modifier.height(12.dp))
         }
         }
@@ -475,6 +527,28 @@ fun SettingsScreen(
                 onSignOut()
             },
             onDismiss = { confirmSignOut = false },
+        )
+    }
+
+    foundUpdate?.let { info ->
+        AppUpdateDialog(
+            info = info,
+            onDismiss = { foundUpdate = null },
+        )
+    }
+
+    if (showPublishUpdate) {
+        PublishUpdateDialog(
+            currentVersionCode = BuildConfig.VERSION_CODE,
+            currentVersionName = BuildConfig.VERSION_NAME,
+            onPublished = { published ->
+                showPublishUpdate = false
+                scope.launch {
+                    snackbarHostState.currentSnackbarData?.dismiss()
+                    snackbarHostState.showSnackbar("Đã phát hành bản cập nhật v${published.versionName}")
+                }
+            },
+            onDismiss = { showPublishUpdate = false },
         )
     }
 

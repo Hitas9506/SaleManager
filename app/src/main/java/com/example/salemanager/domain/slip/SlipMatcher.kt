@@ -164,8 +164,10 @@ object SlipMatcher {
         } else {
             val top = candidates[0]
             val second = candidates.getOrNull(1)
+            val exactTop = top.score >= 0.999
+            val exactSecond = second != null && second.score >= 0.999
             val isProductConfident = top.score >= CONFIDENT_SCORE &&
-                (second == null || top.score - second.score >= AMBIGUITY_GAP)
+                (second == null || (exactTop && !exactSecond) || (!exactTop && top.score - second.score >= AMBIGUITY_GAP))
 
             val resolved = resolve(top.product, line.unitText, line.qtyText, tier)
             val fallbackCost = if (mode == SlipMode.PURCHASE && scannedGross == null && validScannedNet == null && resolved.unit != null) {

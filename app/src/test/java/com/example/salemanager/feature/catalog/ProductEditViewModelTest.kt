@@ -168,4 +168,24 @@ class ProductEditViewModelTest {
         assertEquals("Kệ C4", updated.location)
         assertEquals("loc:$id", updated.locationImageKey)
     }
+
+    @Test
+    fun `adding and removing aliases persists on create and edit`() = runTest {
+        val (vm, s) = vm()
+        vm.setName("Băng keo điện")
+        vm.addUnit("cuộn", 1)
+        vm.addAliases("băng keo nano, bk đen")
+        val id = (vm.save() as SaveResult.Saved).id
+        val created = s.get(id)!!
+        assertTrue(created.aliases.contains("băng keo nano"))
+        assertTrue(created.aliases.contains("bkd"))
+
+        val editVm = ProductEditViewModel(s, id)
+        editVm.removeAlias("bk đen")
+        editVm.addAliases("băng keo 3m")
+        editVm.save()
+        val updated = s.get(id)!!
+        assertTrue(updated.aliases.contains("băng keo 3m"))
+        assertTrue(updated.aliases.none { it == "bk đen" })
+    }
 }

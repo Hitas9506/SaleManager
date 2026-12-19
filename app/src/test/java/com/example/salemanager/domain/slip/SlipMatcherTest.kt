@@ -187,4 +187,27 @@ class SlipMatcherTest {
         assertTrue(!okLine.isStockShort)
         assertEquals(0L, okLine.shortageBase)
     }
+
+    @Test
+    fun `bang keo dien nano matches stored bang keo dien confidently`() {
+        val tape = p1.copy(id = "p_tape", name = "Băng keo điện", aliases = emptyList())
+        val raw = RawSlip(
+            isSlip = true,
+            customerName = "",
+            supplierName = "NCC",
+            lines = listOf(RawSlipLine(1, "Băng keo điện nano 10 cuộn 8000", "Băng keo điện nano", "10", "cuộn", 0.95, unitCost = 8_000L)),
+        )
+        val matched = SlipMatcher.match(raw, listOf(tape), mode = SlipMode.PURCHASE).single()
+        assertEquals(LineStatus.CONFIDENT, matched.status)
+        assertEquals("p_tape", matched.product?.id)
+    }
+
+    @Test
+    fun `exact match wins confidently over shorter subset product`() {
+        val tape = p1.copy(id = "p_tape", name = "Băng keo điện", aliases = emptyList())
+        val tape3m = p1.copy(id = "p_3m", name = "Băng keo điện 3M", aliases = emptyList())
+        val matched = SlipMatcher.match(raw("Băng keo điện 3M", "2", "cuộn"), listOf(tape, tape3m)).single()
+        assertEquals(LineStatus.CONFIDENT, matched.status)
+        assertEquals("p_3m", matched.product?.id)
+    }
 }

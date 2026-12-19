@@ -196,12 +196,12 @@ class InMemoryStoreTest {
     }
 
     @Test
-    fun `updateDetails keeps aliases`() = runTest {
+    fun `updateDetails updates aliases and keeps supplier codes`() = runTest {
         val s = InMemoryStore().also {
             it.upsert(Fixtures.wire().copy(aliases = listOf("dd 2.5"), supplierCodes = mapOf("s1" to "D25")))
         }
-        s.updateDetails(s.get("p1")!!.copy(name = "Mới", aliases = emptyList(), supplierCodes = emptyMap()))
-        assertEquals(listOf("dd 2.5"), s.get("p1")!!.aliases)
+        s.updateDetails(s.get("p1")!!.copy(name = "Mới", aliases = listOf("dây nguồn 2.5"), supplierCodes = emptyMap()))
+        assertEquals(listOf("dây nguồn 2.5"), s.get("p1")!!.aliases)
         assertEquals("D25", s.get("p1")!!.supplierCodes["s1"])
     }
 

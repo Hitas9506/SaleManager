@@ -9,6 +9,7 @@ import com.example.salemanager.domain.Quantities
 import com.example.salemanager.domain.SaleDraftLine
 import com.example.salemanager.domain.TextFold
 import com.example.salemanager.domain.assistant.ProductMatcher
+import com.example.salemanager.domain.catalog.AliasGenerator
 import com.example.salemanager.domain.catalog.DefaultCategories
 import com.example.salemanager.domain.catalog.DefaultUnit
 import com.example.salemanager.domain.model.Cost
@@ -50,18 +51,16 @@ sealed interface SlipScanUiState {
         val mode: SlipMode = SlipMode.SALE,
         val previewBytes: ByteArray? = null,
     ) : SlipScanUiState {
+        val unmatchedCount: Int
+            get() = lines.count { it.product == null }
+
         val validCount: Int
             get() = lines.count { line ->
+                val baseOk = line.product != null && line.unit != null && (line.qtyBase ?: 0L) > 0L
                 if (mode == SlipMode.PURCHASE) {
-                    val costOk = (line.unitCost ?: 0L) > 0L
-                    if (line.product != null) {
-                        line.unit != null && (line.qtyBase ?: 0L) > 0L && costOk
-                    } else {
-                        val qtyOk = (Quantities.parse(line.qtyText, 1L) ?: 0L) > 0L
-                        line.rawName.isNotBlank() && qtyOk && costOk
-                    }
+                    baseOk && (line.unitCost ?: 0L) > 0L
                 } else {
-                    line.product != null && line.unit != null && (line.qtyBase ?: 0L) > 0L
+                    baseOk
                 }
             }
     }
@@ -299,12 +298,20 @@ class SlipScanViewModel @Inject constructor(
         val trimmedName = name.trim()
         val trimmedUnit = unitName.trim().ifEmpty { "cái" }
         if (trimmedName.isEmpty() || costPerUnit <= 0L || sellPrice <= 0L) return null
+        val currentBefore = _state.value as? SlipScanUiState.Review
+        val rawLineName = currentBefore?.lines?.getOrNull(index)?.rawName?.trim().orEmpty()
+        val aliases = AliasGenerator.mergeAliases(
+            productName = trimmedName,
+            userAliases = if (rawLineName.isNotEmpty()) listOf(rawLineName) else emptyList(),
+            includeAuto = true,
+        )
         val unitId = UUID.randomUUID().toString()
         val unitDef = UnitDef(id = unitId, name = trimmedUnit, factor = 1L)
         val draft = Product(
             id = "",
             name = trimmedName,
             category = category.trim().ifEmpty { DefaultCategories.DEFAULT },
+            aliases = aliases,
             units = listOf(unitDef),
             purchaseUnitId = unitId,
             stockBase = 0L,
@@ -316,23 +323,30 @@ class SlipScanViewModel @Inject constructor(
         val saved = productRepo.get(newId) ?: draft.copy(id = newId)
         val current = _state.value as? SlipScanUiState.Review
         if (current != null && index in current.lines.indices) {
-            val line = current.lines[index]
-            val parsedQty = Quantities.parse(line.qtyText, 1L)?.takeIf { it > 0L } ?: 1L
-            val nextIssues = if (parsedQty > 0L) emptySet() else setOf(LineIssue.QTY_UNREADABLE)
-            updateLine(index) {
-                it.copy(
-                    product = saved,
-                    unit = unitDef,
-                    qtyBase = parsedQty,
-                    unitCost = costPerUnit,
-                    unitCostText = costPerUnit.toString(),
-                    grossUnitCost = costPerUnit,
-                    discountPercent = 0.0,
-                    discountText = "",
-                    issues = nextIssues,
-                    status = if (nextIssues.isEmpty()) LineStatus.CONFIDENT else LineStatus.NEEDS_REVIEW,
-                )
+            val savedFoldedNames = (listOf(saved.name) + saved.aliases).map { TextFold.fold(it) }.toSet()
+            val updatedLines = current.lines.mapIndexed { i, line ->
+                val matchesCreated = i == index ||
+                    (line.product == null && line.rawName.isNotBlank() && TextFold.fold(line.rawName) in savedFoldedNames)
+                if (!matchesCreated) {
+                    line
+                } else {
+                    val parsedQty = Quantities.parse(line.qtyText, 1L)?.takeIf { it > 0L } ?: 1L
+                    val nextIssues = if (parsedQty > 0L) emptySet() else setOf(LineIssue.QTY_UNREADABLE)
+                    line.copy(
+                        product = saved,
+                        unit = unitDef,
+                        qtyBase = parsedQty,
+                        unitCost = if (i == index) costPerUnit else (line.unitCost ?: costPerUnit),
+                        unitCostText = if (i == index) costPerUnit.toString() else line.unitCostText.ifBlank { costPerUnit.toString() },
+                        grossUnitCost = if (i == index) costPerUnit else (line.grossUnitCost ?: costPerUnit),
+                        discountPercent = if (i == index) 0.0 else line.discountPercent,
+                        discountText = if (i == index) "" else line.discountText,
+                        issues = nextIssues,
+                        status = if (nextIssues.isEmpty()) LineStatus.CONFIDENT else LineStatus.NEEDS_REVIEW,
+                    )
+                }
             }
+            _state.value = current.copy(lines = updatedLines)
         }
         return saved
     }
@@ -426,34 +440,9 @@ class SlipScanViewModel @Inject constructor(
                         grossUnitCost = grossCost,
                         discountPercent = discountPct,
                     )
-                } else {
-                    val qtyBase = Quantities.parse(line.qtyText, 1L)?.takeIf { it > 0L } ?: continue
-                    val unitName = line.unitText.trim().ifEmpty { "cái" }
-                    val unitId = UUID.randomUUID().toString()
-                    val unitDef = UnitDef(id = unitId, name = unitName, factor = 1L)
-                    val newProduct = Product(
-                        id = "",
-                        name = rawName,
-                        category = DefaultCategories.DEFAULT,
-                        units = listOf(unitDef),
-                        purchaseUnitId = unitId,
-                        stockBase = 0L,
-                        stockValue = 0L,
-                        currentCost = Cost(unitId, unitCost),
-                        prices = listOf(PriceRule(unitId, PriceTier.RETAIL, PriceKind.FIXED, suggestSellPrice(unitCost))),
-                    )
-                    val newId = productRepo.upsert(newProduct)
-                    val saved = productRepo.get(newId) ?: newProduct.copy(id = newId)
-                    latestCatalog += saved
-                    draftLines += PurchaseDraftLine(
-                        productId = saved.id,
-                        unitId = unitId,
-                        qtyBase = qtyBase,
-                        unitCost = unitCost,
-                        grossUnitCost = grossCost,
-                        discountPercent = discountPct,
-                    )
                 }
+                // Unmatched lines are intentionally NOT auto-created as duplicate products;
+                // the user must either pick an existing product or explicitly tap "+ Tạo hàng mới".
             }
 
             if (draftLines.isEmpty()) return false

@@ -373,6 +373,13 @@ fun SlipScanScreen(
                             }
                         }
 
+                        if (s.unmatchedCount > 0) {
+                            HitasAlertBanner(
+                                text = "Còn ${s.unmatchedCount} dòng chưa khớp kho — chọn hàng có sẵn để ghép hoặc chạm + Tạo hàng mới.",
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                            )
+                        }
+
                         LazyColumn(
                             modifier = Modifier.weight(1f),
                             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
@@ -385,6 +392,9 @@ fun SlipScanScreen(
                                     onPickProduct = {
                                         productQuery = ""
                                         editingProductIndex = idx
+                                    },
+                                    onQuickSelectCandidate = { candidate ->
+                                        viewModel.selectProduct(idx, candidate)
                                     },
                                     onSelectUnit = { unit -> viewModel.selectUnit(idx, unit) },
                                     onQtyChange = { txt -> viewModel.setQtyText(idx, txt) },
@@ -403,9 +413,9 @@ fun SlipScanScreen(
                             var submittingScan by remember { mutableStateOf(false) }
                             Box(modifier = Modifier.padding(16.dp)) {
                                 val ctaText = when {
-                                    submittingScan -> "Đang tạo hàng & nạp phiếu..."
+                                    submittingScan -> "Đang nạp phiếu nhập..."
                                     s.validCount <= 0 && s.mode == SlipMode.PURCHASE ->
-                                        "Kiểm tra tên, số lượng và đơn giá nhập"
+                                        "Chọn khớp hàng, số lượng và đơn giá nhập"
                                     s.validCount <= 0 ->
                                         "Chọn đủ hàng và số lượng để tiếp tục"
                                     s.mode == SlipMode.PURCHASE ->
@@ -773,21 +783,21 @@ private fun SlipReviewLineCard(
     line: ReviewLine,
     mode: SlipMode,
     onPickProduct: () -> Unit,
+    onQuickSelectCandidate: (Product) -> Unit,
     onSelectUnit: (UnitDef) -> Unit,
     onQtyChange: (String) -> Unit,
     onUnitCostChange: (String) -> Unit,
     onDiscountChange: (String) -> Unit,
     onDelete: () -> Unit,
 ) {
-    val autoAddPurchase = mode == SlipMode.PURCHASE && line.product == null && line.rawName.isNotBlank()
     val (statusLabel, statusBg, statusColor) = when {
         line.status == LineStatus.CONFIDENT -> Triple("Khớp", HitasColors.PositiveTint, HitasColors.OnPositiveTint)
-        autoAddPurchase -> Triple("Tự thêm hàng mới", HitasColors.InfoTint, HitasColors.OnInfoTint)
+        line.product == null -> Triple("Chưa khớp kho", HitasColors.WarningTint, HitasColors.OnWarningTint)
         line.status == LineStatus.NEEDS_REVIEW -> Triple("Cần kiểm tra", HitasColors.WarningTint, HitasColors.OnWarningTint)
         else -> Triple("Chưa nhận dạng", HitasColors.AccentTint, HitasColors.OnAccentTint)
     }
 
-    HitasCard(isWarning = line.status == LineStatus.UNMATCHED && !autoAddPurchase) {
+    HitasCard(isWarning = line.product == null || line.status == LineStatus.UNMATCHED) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -839,27 +849,51 @@ private fun SlipReviewLineCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = line.product?.name
-                        ?: if (autoAddPurchase) line.rawName else "Chạm để chọn hoặc tạo mới...",
+                    text = line.product?.name ?: "Chạm để chọn hàng trong kho hoặc tạo mới...",
                     style = MaterialTheme.typography.titleMedium.copy(
-                        color = if (line.product == null && !autoAddPurchase) HitasColors.Accent else HitasColors.Ink,
+                        color = if (line.product == null) HitasColors.Accent else HitasColors.Ink,
                     ),
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f).padding(end = 8.dp),
                 )
                 Text(
-                    text = when {
-                        line.product != null -> "Đổi"
-                        autoAddPurchase -> "Ghép kho"
-                        else -> "Chọn"
-                    },
+                    text = if (line.product != null) "Đổi" else "Chọn",
                     style = MaterialTheme.typography.bodySmall,
                     color = HitasColors.Accent,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     softWrap = false,
                 )
+            }
+        }
+
+        val quickCandidates = line.candidates
+            .map { it.product }
+            .filter { it.id != line.product?.id }
+            .take(3)
+        if (line.status != LineStatus.CONFIDENT && quickCandidates.isNotEmpty()) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = "Gợi ý gần nhất (chạm để ghép):",
+                style = MaterialTheme.typography.bodySmall,
+                color = HitasColors.InkMuted,
+            )
+            Spacer(Modifier.height(4.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                quickCandidates.forEach { candidate ->
+                    FilterChip(
+                        text = candidate.name,
+                        selected = false,
+                        onClick = { onQuickSelectCandidate(candidate) },
+                        isGlass = false,
+                    )
+                }
             }
         }
 
@@ -878,9 +912,9 @@ private fun SlipReviewLineCard(
             )
         }
 
-        if (line.product != null || autoAddPurchase) {
+        if (line.product != null) {
             Spacer(Modifier.height(10.dp))
-            val effectiveQtyBase = line.qtyBase ?: if (autoAddPurchase) Quantities.parse(line.qtyText, 1L) else null
+            val effectiveQtyBase = line.qtyBase
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -923,13 +957,6 @@ private fun SlipReviewLineCard(
                                 )
                             }
                         }
-                    } else {
-                        FilterChip(
-                            text = line.unitText.ifBlank { "cái" },
-                            selected = true,
-                            onClick = onPickProduct,
-                            isGlass = false,
-                        )
                     }
                 }
             }

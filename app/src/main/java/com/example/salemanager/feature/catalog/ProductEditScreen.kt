@@ -7,6 +7,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,18 +16,23 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -39,12 +46,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.salemanager.core.AppNotificationBus
 import com.example.salemanager.domain.MarkupPercentMath
 import com.example.salemanager.domain.VndFormat
+import com.example.salemanager.domain.catalog.AliasGenerator
 import com.example.salemanager.domain.catalog.DefaultCategories
 import com.example.salemanager.domain.catalog.UnitTemplate
 import com.example.salemanager.domain.model.PriceKind
@@ -308,6 +318,12 @@ fun ProductEditScreen(
                 selected = state.category.ifBlank { DefaultCategories.DEFAULT },
                 onSelect = viewModel::setCategory,
                 label = "Danh mục hàng",
+            )
+            AliasesEditorCard(
+                productName = state.name,
+                aliases = state.aliases,
+                onAddAliases = viewModel::addAliases,
+                onRemoveAlias = viewModel::removeAlias,
             )
             val hasLocationImage = remember(state.id, pendingLocationImageBytes, imageVersion) {
                 pendingLocationImageBytes != null || ProductImageStore.hasLocationImage(context, state.id)
@@ -589,6 +605,151 @@ fun ProductEditScreen(
                     }
                 },
             )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AliasesEditorCard(
+    productName: String,
+    aliases: List<String>,
+    onAddAliases: (String) -> Unit,
+    onRemoveAlias: (String) -> Unit,
+) {
+    var input by remember { mutableStateOf("") }
+    val suggestions = remember(productName, aliases) {
+        AliasGenerator.suggest(productName, aliases)
+    }
+
+    HitasCard {
+        Text(
+            text = "Tên gọi khác (viết tắt / tên nhà cung cấp)",
+            style = MaterialTheme.typography.titleMedium,
+            color = HitasColors.Ink,
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = "Dùng để tự nhận diện khi quét phiếu viết tay hoặc hóa đơn đổi tên.",
+            style = MaterialTheme.typography.bodySmall,
+            color = HitasColors.InkMuted,
+        )
+        if (aliases.isNotEmpty()) {
+            Spacer(Modifier.height(10.dp))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                aliases.forEach { alias ->
+                    Surface(
+                        shape = CircleShape,
+                        color = HitasColors.AccentTint,
+                        onClick = { onRemoveAlias(alias) },
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(start = 12.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(
+                                text = alias,
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    color = HitasColors.OnAccentTint,
+                                    fontWeight = FontWeight.Medium,
+                                ),
+                            )
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Xóa $alias",
+                                tint = HitasColors.OnAccentTint,
+                                modifier = Modifier.size(14.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            OutlinedTextField(
+                value = input,
+                onValueChange = { input = it },
+                placeholder = { Text("bk điện, băng keo nano...", color = HitasColors.InkMuted) },
+                singleLine = true,
+                shape = GlassTokens.InputShape,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(
+                    onDone = {
+                        if (input.isNotBlank()) {
+                            onAddAliases(input)
+                            input = ""
+                        }
+                    },
+                ),
+                modifier = Modifier.weight(1f),
+            )
+            val canAdd = input.isNotBlank()
+            Surface(
+                shape = CircleShape,
+                color = if (canAdd) HitasColors.Accent else HitasColors.SurfaceMuted,
+                onClick = {
+                    if (canAdd) {
+                        onAddAliases(input)
+                        input = ""
+                    }
+                },
+                enabled = canAdd,
+                modifier = Modifier.height(48.dp),
+            ) {
+                androidx.compose.foundation.layout.Box(
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "Thêm",
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            color = if (canAdd) androidx.compose.ui.graphics.Color.White else HitasColors.InkMuted,
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+            }
+        }
+        if (suggestions.isNotEmpty()) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = "Gợi ý viết tắt (chạm để thêm):",
+                style = MaterialTheme.typography.bodySmall,
+                color = HitasColors.InkMuted,
+            )
+            Spacer(Modifier.height(6.dp))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                suggestions.forEach { sug ->
+                    Surface(
+                        shape = CircleShape,
+                        color = HitasColors.SurfaceMuted,
+                        onClick = { onAddAliases(sug) },
+                    ) {
+                        Text(
+                            text = "+ $sug",
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                color = HitasColors.Accent,
+                                fontWeight = FontWeight.Medium,
+                            ),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        )
+                    }
+                }
+            }
         }
     }
 }

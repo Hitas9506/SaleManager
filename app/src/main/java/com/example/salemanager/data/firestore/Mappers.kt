@@ -68,6 +68,7 @@ internal object Mappers {
         "location" to location,
         "imageKey" to imageKey,
         "locationImageKey" to locationImageKey,
+        "aliases" to aliases,
         "prices" to prices.map {
             mapOf("unitId" to it.unitId, "tier" to it.tier.name, "kind" to it.kind.name, "value" to it.value)
         },
@@ -78,7 +79,6 @@ internal object Mappers {
         "stockValue" to stockValue,
         "currentCost" to currentCost?.toMap(),
         "supplierCodes" to supplierCodes,
-        "aliases" to aliases,
     )
 
     @Suppress("UNCHECKED_CAST")

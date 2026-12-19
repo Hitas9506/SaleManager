@@ -14,6 +14,11 @@ val localProps = Properties().apply {
     if (f.exists()) f.inputStream().use(::load)
 }
 
+val keystoreProps = Properties().apply {
+    val f = rootProject.file("keystore.properties")
+    if (f.exists()) f.inputStream().use(::load)
+}
+
 fun localOrGradleProp(name: String): String =
     (project.findProperty(name) as? String)?.takeIf { it.isNotBlank() }
         ?: localProps.getProperty(name).orEmpty()
@@ -34,6 +39,18 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        val storeFileProp = keystoreProps.getProperty("storeFile").orEmpty()
+        if (storeFileProp.isNotBlank() && rootProject.file(storeFileProp).exists()) {
+            create("release") {
+                storeFile = rootProject.file(storeFileProp)
+                storePassword = keystoreProps.getProperty("storePassword")
+                keyAlias = keystoreProps.getProperty("keyAlias")
+                keyPassword = keystoreProps.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         val appCheckDebugToken = localOrGradleProp("APP_CHECK_DEBUG_TOKEN")
         debug {
@@ -41,6 +58,7 @@ android {
             buildConfigField("String", "APP_CHECK_DEBUG_TOKEN", "\"${escapeBuildConfig(appCheckDebugToken)}\"")
         }
         release {
+            signingConfigs.findByName("release")?.let { signingConfig = it }
             buildConfigField("String", "APP_CHECK_DEBUG_TOKEN", "\"\"")
             isMinifyEnabled = true
             isShrinkResources = true
